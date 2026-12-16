@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createUserAccount } from "@/lib/storage/user-store";
+import { sendWelcomeEmail } from "@/lib/notify/alerts";
+
+const RegisterSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
+  email: z.string().trim().email("Enter a valid email address").max(160),
+  contact: z.string().trim().max(80).optional(),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
+});
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const parsed = RegisterSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid registration details" },
+        { status: 400 }
+      );
+    }
+
+    const user = await createUserAccount(parsed.data);
+    const origin = new URL(request.url).origin;
+    const emailRes = await sendWelcomeEmail({
+      to: user.email,
+      name: user.name,
+      appUrl: origin,
+    });
+
+    return NextResponse.json(
+      {
+        ok: true,
+        user,
+        welcomeEmailSent: emailRes.sent,
+        welcomeEmailReason: emailRes.reason,
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Registration failed";
+    const status = message.includes("already exists") ? 409 : 400;
+    return NextResponse.json({ error: message }, { status });
+  }
+}

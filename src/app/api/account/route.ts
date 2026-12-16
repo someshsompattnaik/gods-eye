@@ -1,0 +1,76 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireApiSession } from "@/lib/security/auth-helpers";
+import {
+  changeUserPassword,
+  getUserProfile,
+  listUserApiKeySummaries,
+  updateUserProfile,
+} from "@/lib/storage/user-store";
+
+const PatchAccountSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("update_profile"),
+    name: z.string().trim().min(2).max(80),
+    email: z.string().trim().email().max(160),
+    contact: z.string().trim().max(80).optional().nullable(),
+  }),
+  z.object({
+    action: z.literal("change_password"),
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(8).max(128),
+  }),
+]);
+
+export async function GET() {
+  const session = await requireApiSession();
+  if (!session.ok) return session.response;
+
+  const [profile, keys] = await Promise.all([
+    getUserProfile(session.userId),
+    listUserApiKeySummaries(session.userId),
+  ]);
+
+  if (!profile) {
+    return NextResponse.json({ error: "Account not found" }, { status: 404 });
+  }
+
+  return NextResponse.json({ ok: true, profile, keys });
+}
+
+export async function PATCH(request: Request) {
+  const session = await requireApiSession();
+  if (!session.ok) return session.response;
+
+  try {
+    const body = await request.json();
+    const parsed = PatchAccountSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid account update" },
+        { status: 400 }
+      );
+    }
+
+    if (parsed.data.action === "update_profile") {
+      const updated = await updateUserProfile(session.userId, {
+        name: parsed.data.name,
+        email: parsed.data.email,
+        contact: parsed.data.contact,
+      });
+      return NextResponse.json({ ok: true, profile: updated });
+    }
+
+    await changeUserPassword(
+      session.userId,
+      parsed.data.currentPassword,
+      parsed.data.newPassword
+    );
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to update account" },
+      { status: 400 }
+    );
+  }
+}
