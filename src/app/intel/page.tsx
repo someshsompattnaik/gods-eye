@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Download, FileSpreadsheet, Plus, RefreshCw, Search } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
@@ -12,14 +13,15 @@ interface IocRow extends DrawerIocItem {
   id: string;
 }
 
-export default function ThreatIntelPage() {
+function ThreatIntelContent() {
+  const searchParams = useSearchParams();
   const { data: session } = useSession();
   const isGuest =
     (session?.user as { role?: string } | undefined)?.role === "guest" ||
     session?.user?.id === "guest-demo";
-  const [q, setQ] = useState("");
-  const [type, setType] = useState("all");
-  const [source, setSource] = useState("all");
+  const [q, setQ] = useState(searchParams.get("q") || "");
+  const [type, setType] = useState(searchParams.get("type") || "all");
+  const [source, setSource] = useState(searchParams.get("source") || "all");
   const [items, setItems] = useState<IocRow[]>([]);
   const [total, setTotal] = useState(0);
   const [sectionCounts, setSectionCounts] = useState({
@@ -473,5 +475,19 @@ export default function ThreatIntelPage() {
         onClose={() => setSelectedRow(null)}
       />
     </SocShell>
+  );
+}
+
+export default function ThreatIntelPage() {
+  return (
+    <Suspense
+      fallback={
+        <SocShell title="Threat Feeds">
+          <div className="h-64 animate-pulse rounded-xl border border-slate-800 bg-slate-900/60" />
+        </SocShell>
+      }
+    >
+      <ThreatIntelContent />
+    </Suspense>
   );
 }

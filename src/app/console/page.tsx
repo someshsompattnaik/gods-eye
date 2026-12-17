@@ -1,35 +1,152 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
-  ArrowRight,
-  Database,
-  KeyRound,
+  BarChart3,
+  Calendar,
+  Clock,
+  Cpu,
+  FileBarChart2,
+  Filter,
+  Flame,
+  Radar,
   RefreshCw,
-  Search,
   ShieldAlert,
-  Zap,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
 import { KevBadge, PriorityPill, SeverityBadge, VerdictBadge } from "@/components/Badges";
 import { formatRelativeDate } from "@/lib/utils";
+import {
+  ChartCard,
+  DonutChart,
+  HistogramChart,
+  HorizontalBarChart,
+  KevCountdownSvgChart,
+  RadialQuotaGauge,
+  RepeatIpTimelineChart,
+  ScatterMatrixChart,
+  SparklineSvg,
+  StackedBarChart,
+} from "@/components/charts/SvgCharts";
+import {
+  IOC_TYPE_COLORS,
+  SEVERITY_COLORS,
+  SOURCE_COLORS,
+  SOURCE_LABELS,
+  VERDICT_COLORS,
+  type DashboardRange,
+} from "@/lib/analytics/colors";
 
-interface DashboardData {
+interface DashboardAnalytics {
+  range: DashboardRange;
+  compareLabel: string;
+  todayStrip: {
+    date: string;
+    newCves24h: number;
+    newIocs24h: number;
+    newKev7d: number;
+    kevDue14d: number;
+  };
+  kpiTrends: {
+    totalCvesDelta: number;
+    criticalCvesDelta: number;
+    kevDelta: number;
+    newKev7d: number;
+    newKev7dDelta: number;
+    kevDue14d: number;
+    iocsDelta: number;
+    cveSpark: number[];
+    criticalSpark: number[];
+    iocSpark: number[];
+  };
+  vulnerabilities: {
+    priorityMatrix: Array<{
+      cveId: string;
+      cvss: number;
+      epss: number;
+      isKev: boolean;
+      severity: string;
+      priority: number;
+    }>;
+    volumeByDay: Array<{
+      date: string;
+      critical: number;
+      high: number;
+      medium: number;
+      total: number;
+    }>;
+    kevWeekly: Array<{
+      week: string;
+      ransomware: number;
+      other: number;
+    }>;
+    severityDonut: Array<{ label: string; count: number }>;
+    topVendors: Array<{ label: string; count: number }>;
+    topProducts: Array<{ label: string; count: number }>;
+    epssDistribution: Array<{ label: string; count: number }>;
+    kevCountdown: Array<{
+      cveId: string;
+      dueDate: string;
+      daysLeft: number;
+      ransomware: boolean;
+      component: string;
+    }>;
+    cweBreakdown: Array<{ label: string; count: number }>;
+  };
+  threatFeeds: {
+    iocMix: Array<{ label: string; count: number }>;
+    dailyBySource: Array<{ date: string; sources: Record<string, number> }>;
+    sourceContribution: Array<{ label: string; count: number }>;
+    topMalwareFamilies: Array<{ label: string; count: number }>;
+    phishingHostingAbuse: Array<{ label: string; count: number }>;
+    tldRanking: Array<{ label: string; count: number }>;
+    iocAgeHistogram: Array<{ label: string; count: number }>;
+    confidenceDistribution: Array<{ label: string; count: number }>;
+  };
+  ipTriage: {
+    countries: Array<{ label: string; count: number }>;
+    topAsns: Array<{ label: string; count: number }>;
+    verdictSplit: Array<{ label: string; count: number }>;
+    openPorts: Array<{ label: string; count: number }>;
+    repeatIpTimelines: Array<{
+      ip: string;
+      points: Array<{ timestamp: string; riskScore: number; verdict: string }>;
+    }>;
+  };
+  system: {
+    syncHistory: Array<{
+      id: string;
+      jobName: string;
+      status: string;
+      recordsUpserted: number;
+      startedAt: string;
+    }>;
+    feedFreshness: Array<{
+      source: string;
+      lastSeen: string | null;
+      health: "green" | "amber" | "red";
+      activeCount: number;
+    }>;
+    analystActivity: Array<{
+      date: string;
+      cacheHits: number;
+      freshCalls: number;
+    }>;
+  };
+}
+
+interface DashboardResponse {
   dbConfigured: boolean;
   isGuest?: boolean;
-  user?: { name: string; email: string; role?: string };
   services: Record<string, boolean>;
-  quotas: Array<{
-    provider: string;
-    label: string;
-    window: string;
-    used: number;
-    limit: number;
-    remaining: number;
-  }>;
+  quotas: Record<string, { used: number; limit: number; windowSeconds: number }>;
+  analytics?: DashboardAnalytics | null;
   stats: {
     totalCves: number;
     criticalCves: number;
@@ -43,14 +160,12 @@ interface DashboardData {
     severity: string;
     cvssV3Score: number | null;
     cvssV4Score: number | null;
-    isKev: boolean;
-    kevRansomware: boolean;
     epssScore: number | null;
+    isKev: boolean;
     priorityScore: number;
     description: string;
     vendors?: string[];
     products?: string[];
-    publishedAt: string;
   }>;
   recentIps: Array<{
     ip: string;
@@ -64,32 +179,94 @@ interface DashboardData {
     status: string;
     recordsUpserted: number;
     startedAt: string;
-    errorSummary: string | null;
+    errorMessage: string | null;
   }>;
 }
 
-function summarizeCveTitle(description: string): string {
-  const clean = description.replace(/\s+/g, " ").trim();
-  if (!clean) return "No summary available.";
-  const firstSentence = clean.split(/(?<=[.!?])\s+/)[0] ?? clean;
-  if (firstSentence.length <= 96) return firstSentence;
-  return `${firstSentence.slice(0, 93).trimEnd()}...`;
+type DashboardTab = "vulnerabilities" | "feeds" | "triage" | "system";
+const RANGES: DashboardRange[] = ["24h", "7d", "30d", "90d"];
+
+function formatQuotaReset(windowSeconds: number, nowMs: number | null): string {
+  if (!nowMs) return "Reset window active";
+  const now = new Date(nowMs);
+  if (windowSeconds <= 120) {
+    const secsLeft = 60 - now.getUTCSeconds();
+    return `Resets in ${secsLeft}s`;
+  }
+  if (windowSeconds <= 86400) {
+    const nextMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+    const diffMin = Math.max(1, Math.round((nextMidnight - now.getTime()) / 60_000));
+    const hrs = Math.floor(diffMin / 60);
+    const mins = diffMin % 60;
+    return hrs > 0 ? `Resets in ${hrs}h ${mins}m` : `Resets in ${mins}m`;
+  }
+  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  const daysLeft = Math.max(1, daysInMonth - now.getUTCDate() + 1);
+  return `Resets in ${daysLeft}d`;
 }
 
-export default function ConsoleBriefingPage() {
-  const router = useRouter();
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [quickIp, setQuickIp] = useState("");
-  const [syncing, setSyncing] = useState<"cves" | "feeds" | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+function formatCveComponent(cve: { vendors?: string[]; products?: string[] }): string {
+  const vendor = cve.vendors?.[0];
+  const product = cve.products?.[0];
+  if (vendor && product) {
+    const cleanP = product.replaceAll("_", " ");
+    return vendor.toLowerCase() === cleanP.toLowerCase() ? vendor : `${vendor} · ${cleanP}`;
+  }
+  return vendor || (product ? product.replaceAll("_", " ") : "Multiple / Unmapped");
+}
 
-  const load = useCallback(async () => {
+function getShortCveTitle(description: string): string {
+  const clean = description.replace(/\s+/g, " ").trim();
+  const firstSentence = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+  return firstSentence.length > 105 ? `${firstSentence.slice(0, 102)}...` : firstSentence;
+}
+
+function DeltaBadge({ delta, label }: { delta: number; label: string }) {
+  const isPositive = delta > 0;
+  const isNegative = delta < 0;
+  return (
+    <div className="mt-1.5 flex items-center gap-1 text-[11px]">
+      {isPositive ? (
+        <TrendingUp className="h-3 w-3 text-rose-400" />
+      ) : isNegative ? (
+        <TrendingDown className="h-3 w-3 text-emerald-400" />
+      ) : null}
+      <span
+        className={
+          isPositive
+            ? "font-semibold text-rose-300"
+            : isNegative
+            ? "font-semibold text-emerald-300"
+            : "text-slate-300"
+        }
+      >
+        {delta > 0 ? `+${delta}` : delta}
+      </span>
+      <span className="text-slate-300">{label}</span>
+    </div>
+  );
+}
+
+export default function ConsoleDashboardPage() {
+  const router = useRouter();
+  const [range, setRange] = useState<DashboardRange>("30d");
+  const [activeTab, setActiveTab] = useState<DashboardTab>("vulnerabilities");
+  const [vendorOrProduct, setVendorOrProduct] = useState<"vendors" | "products">("vendors");
+  const [cveSeverityFilter, setCveSeverityFilter] = useState<string>("ALL");
+
+  const [data, setData] = useState<DashboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
+  const load = useCallback(async (targetRange: DashboardRange) => {
     setLoading(true);
     try {
-      const res = await fetch("/api/dashboard", { cache: "no-store" });
+      const res = await fetch(`/api/dashboard?range=${targetRange}`, { cache: "no-store" });
       if (res.ok) {
         setData(await res.json());
+        setNowMs(Date.now());
       }
     } finally {
       setLoading(false);
@@ -98,328 +275,1002 @@ export default function ConsoleBriefingPage() {
 
   useEffect(() => {
     const id = setTimeout(() => {
-      void load();
+      void load(range);
     }, 0);
     return () => clearTimeout(id);
-  }, [load]);
+  }, [load, range]);
 
-  async function triggerSync(kind: "cves" | "feeds") {
-    setSyncing(kind);
-    setToast(null);
+  async function triggerSync(endpoint: string, label: string) {
+    setSyncing(true);
+    setSyncMessage(null);
     try {
-      const endpoint = kind === "cves" ? "/api/cron/sync-cves" : "/api/cron/sync-feeds";
       const res = await fetch(endpoint, { method: "POST" });
       const json = await res.json();
       if (!res.ok) {
-        setToast(`Sync error: ${json.error || res.statusText}`);
+        setSyncMessage(`${label} failed: ${json.error || res.statusText}`);
       } else {
-        setToast(
-          kind === "cves"
-            ? `CVE sync done: ${json.result.upserted.toLocaleString()} of ${(
-                json.result.totalAvailable ?? json.result.fetched
-              ).toLocaleString()} NVD CVEs upserted (${json.result.alertsCreated} new alerts)${
-                json.result.truncated ? " — run again to fetch remaining pages" : "."
-              }`
-            : `Threat feed sync done: ${json.result.upserted.toLocaleString()} IOCs upserted.`
-        );
-        await load();
+        setSyncMessage(`${label} complete (${json.result?.upserted ?? 0} records upserted).`);
+        await load(range);
       }
+    } catch (e) {
+      setSyncMessage(`${label} failed: ${e instanceof Error ? e.message : "Network error"}`);
     } finally {
-      setSyncing(null);
+      setSyncing(false);
     }
   }
 
-  function onQuickIpSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = quickIp.trim();
-    if (!trimmed) return;
-    router.push(`/triage?ip=${encodeURIComponent(trimmed)}`);
-  }
+  const analytics = data?.analytics;
+  const compareLabel = analytics?.compareLabel ?? "vs prev period";
 
-  const missingCoreKeys =
-    data &&
-    !data.isGuest &&
-    (!data.services.nvdKey ||
-      !data.services.abuseIpDbKey ||
-      !data.services.abuseChKey ||
-      !data.services.virusTotalKey);
+  const filteredTopCves = useMemo(() => {
+    const list = data?.topCves ?? [];
+    if (cveSeverityFilter === "ALL") return list.slice(0, 12);
+    return list.filter((c) => c.severity.toUpperCase() === cveSeverityFilter).slice(0, 12);
+  }, [data?.topCves, cveSeverityFilter]);
+
+  const dailyFeedSources = useMemo(() => {
+    const rows = analytics?.threatFeeds.dailyBySource ?? [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      for (const [k, v] of Object.entries(r.sources)) {
+        if (v > 0) seen.add(k);
+      }
+    }
+    return Array.from(seen).map((src) => ({
+      key: src,
+      label: SOURCE_LABELS[src] ?? src,
+      color: SOURCE_COLORS[src] ?? "#64748b",
+    }));
+  }, [analytics?.threatFeeds.dailyBySource]);
+
+  const iocDailyStackedData = useMemo(
+    () =>
+      (analytics?.threatFeeds.dailyBySource ?? []).map((d) => ({
+        label: d.date,
+        values: d.sources,
+      })),
+    [analytics?.threatFeeds.dailyBySource]
+  );
+
+  const cveVolumeData = useMemo(
+    () =>
+      (analytics?.vulnerabilities.volumeByDay ?? []).map((d) => ({
+        label: d.date,
+        values: {
+          CRITICAL: d.critical,
+          HIGH: d.high,
+          MEDIUM: d.medium,
+        },
+      })),
+    [analytics?.vulnerabilities.volumeByDay]
+  );
+
+  const kevWeeklyData = useMemo(
+    () =>
+      (analytics?.vulnerabilities.kevWeekly ?? []).map((w) => ({
+        label: w.week,
+        values: {
+          ransomware: w.ransomware,
+          other: w.other,
+        },
+      })),
+    [analytics?.vulnerabilities.kevWeekly]
+  );
+
+  const analystDailyData = useMemo(
+    () =>
+      (analytics?.system.analystActivity ?? []).map((d) => ({
+        label: d.date,
+        values: {
+          cacheHits: d.cacheHits,
+          freshCalls: d.freshCalls,
+        },
+      })),
+    [analytics?.system.analystActivity]
+  );
 
   return (
     <SocShell
-      title="Dashboard"
-      subtitle={
-        data?.user
-          ? `Signed in as ${data.user.name} (${data.user.email})`
-          : "Daily Critical CVEs, CISA KEV Advisories & IP Telemetry"
-      }
+      title="Threat Intelligence Console"
+      subtitle="Live risk telemetry, KEV prioritization, IOC analytics & system health"
       actions={
-        <>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Date Range Switcher */}
+          <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5">
+            {RANGES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  range === r
+                    ? "bg-sky-600 text-white"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+
+          <Link
+            href="/console/summary"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-100 hover:border-sky-500/60 hover:text-sky-300"
+          >
+            <FileBarChart2 className="h-3.5 w-3.5 text-sky-400" />
+            Weekly Summary
+          </Link>
+
           <button
             type="button"
-            disabled={syncing !== null || !data?.dbConfigured || Boolean(data?.isGuest)}
-            title={data?.isGuest ? "Disabled in Guest Demo mode" : "Sync latest NVD CVEs"}
-            onClick={() => triggerSync("cves")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/25 disabled:opacity-50"
+            disabled={syncing || data?.isGuest}
+            onClick={() => triggerSync("/api/cron/sync-cves", "CVE + KEV + EPSS Sync")}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-100 hover:border-sky-500/50 disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing === "cves" ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
             Sync CVEs
           </button>
+
           <button
             type="button"
-            disabled={syncing !== null || !data?.dbConfigured || Boolean(data?.isGuest)}
-            title={data?.isGuest ? "Disabled in Guest Demo mode" : "Sync Threat Feeds"}
-            onClick={() => triggerSync("feeds")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+            disabled={syncing || data?.isGuest}
+            onClick={() => triggerSync("/api/cron/sync-feeds", "Threat Feed Sync")}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
           >
-            <Database className={`h-3.5 w-3.5 ${syncing === "feeds" ? "animate-spin" : ""}`} />
+            <Radar className="h-3.5 w-3.5" />
             Sync Feeds
           </button>
-        </>
+        </div>
       }
     >
-      {toast && (
-        <div className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
-          {toast}
+      {/* Compact Today Strip */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/20 bg-slate-900/75 px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
+            <Calendar className="h-3.5 w-3.5" />
+            Today ({analytics?.todayStrip.date ?? "UTC"})
+          </span>
+          <span className="text-slate-200">
+            New CVEs (24h):{" "}
+            <strong className="font-mono text-white">
+              {(analytics?.todayStrip.newCves24h ?? 0).toLocaleString()}
+            </strong>
+          </span>
+          <span className="text-slate-200">
+            New IOCs (24h):{" "}
+            <strong className="font-mono text-white">
+              {(analytics?.todayStrip.newIocs24h ?? 0).toLocaleString()}
+            </strong>
+          </span>
+          <span className="text-slate-200">
+            New KEV (7d):{" "}
+            <strong className="font-mono text-amber-300">
+              {analytics?.todayStrip.newKev7d ?? 0}
+            </strong>
+          </span>
+          <span className="text-slate-200">
+            KEV Due ≤14d:{" "}
+            <strong className="font-mono text-rose-300">
+              {analytics?.todayStrip.kevDue14d ?? 0}
+            </strong>
+          </span>
         </div>
-      )}
-
-      {missingCoreKeys && (
-        <div className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-semibold text-cyan-200">
-              <KeyRound className="h-4 w-4 text-cyan-300" />
-              Add Your Threat Intel API Keys in Settings
-            </div>
-            <p className="text-xs text-cyan-100/80">
-              Your NVD, AbuseIPDB, abuse.ch, and VirusTotal keys are stored encrypted per operator in your API Key Vault.
-            </p>
-          </div>
-          <Link
-            href="/settings"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-300"
-          >
-            Open API Key Vault <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      )}
-
-      {data && !data.dbConfigured && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
-          <div className="flex items-center gap-2 font-semibold mb-1">
-            <AlertTriangle className="h-4 w-4 text-amber-400" />
-            Neon PostgreSQL not connected yet (Local Dev Mode active)
-          </div>
-          <p className="text-xs text-amber-200/80 leading-relaxed">
-            Connect{" "}
-            <code className="font-mono bg-black/30 px-1 py-0.5 rounded">DATABASE_URL</code> in{" "}
-            <code className="font-mono bg-black/30 px-1 py-0.5 rounded">.env.local</code> (or Vercel)
-            to enable persistent CVE &amp; IOC feed storage.
-          </p>
-        </div>
-      )}
-
-      {/* Quick IP Triage Bar */}
-      <form
-        onSubmit={onQuickIpSubmit}
-        className="flex flex-col sm:flex-row gap-3 rounded-xl border border-slate-800 bg-[#070d1c] p-4"
-      >
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-          <input
-            type="text"
-            value={quickIp}
-            onChange={(e) => setQuickIp(e.target.value)}
-            placeholder="Quick IP triage (e.g. 185.220.101.1 or 8.8.8.8) — uses your Settings API keys"
-            className="w-full rounded-lg border border-slate-700 bg-[#040814] pl-9 pr-4 py-2 text-sm text-white placeholder-slate-400 focus:border-cyan-500 focus:outline-none font-mono"
-          />
-        </div>
-        <button
-          type="submit"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-300 transition-colors"
-        >
-          <Zap className="h-4 w-4" />
-          Triage IP
-        </button>
-      </form>
-
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          { label: "Tracked CVEs", value: data?.stats.totalCves ?? 0, tone: "text-white" },
-          { label: "Critical CVEs", value: data?.stats.criticalCves ?? 0, tone: "text-rose-400" },
-          { label: "CISA KEV Hits", value: data?.stats.kevCount ?? 0, tone: "text-red-400" },
-          { label: "Watchlist Alerts", value: data?.stats.openAlerts ?? 0, tone: "text-amber-400" },
-          { label: "Active Threat IOCs", value: data?.stats.activeIocs ?? 0, tone: "text-cyan-400" },
-          { label: "Your Triaged IPs", value: data?.stats.triagedIps ?? 0, tone: "text-emerald-400" },
-        ].map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-xl border border-slate-800/90 bg-[#070d1c] p-4"
-          >
-            <div className="text-[11px] uppercase tracking-wider text-slate-300">
-              {kpi.label}
-            </div>
-            <div className={`mt-1.5 text-2xl font-bold font-mono ${kpi.tone}`}>
-              {loading ? "—" : kpi.value.toLocaleString()}
-            </div>
-          </div>
-        ))}
+        <span className="text-[11px] text-slate-300">
+          Window: <strong className="text-sky-300 uppercase">{range}</strong> · Click chart slices or bars to drill down
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 rounded-xl border border-slate-800 bg-[#070d1c] overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4 text-rose-400" />
-              <h2 className="text-sm font-semibold text-white">Highest Priority CVEs</h2>
-            </div>
-            <Link
-              href="/cves"
-              className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:text-cyan-300"
-            >
-              View all <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/70 text-slate-300 uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th className="px-3 py-2.5">CVE ID</th>
-                  <th className="px-3 py-2.5">Vendor / Product &amp; Summary</th>
-                  <th className="px-3 py-2.5">Priority</th>
-                  <th className="px-3 py-2.5">Severity / KEV</th>
-                  <th className="px-3 py-2.5">CVSS / EPSS</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80">
-                {(data?.topCves ?? []).length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-300">
-                      No CVEs synced yet. Add your NVD key in Settings and click &ldquo;Sync CVEs&rdquo; once Neon is connected.
-                    </td>
-                  </tr>
-                ) : (
-                  data!.topCves.map((c) => {
-                    const cvss = c.cvssV4Score ?? c.cvssV3Score;
-                    const vendorProduct =
-                      [...(c.vendors ?? []).slice(0, 2), ...(c.products ?? []).slice(0, 2)]
-                        .filter(Boolean)
-                        .join(" · ") || "Vendor metadata pending";
-                    return (
-                      <tr key={c.cveId} className="hover:bg-slate-800/40">
-                        <td className="px-3 py-2.5 whitespace-nowrap align-top">
-                          <Link
-                            href={`/cves?q=${encodeURIComponent(c.cveId)}`}
-                            className="font-mono font-semibold text-cyan-300 hover:underline"
-                          >
-                            {c.cveId}
-                          </Link>
-                          <div className="mt-0.5 text-[11px] text-slate-300">
-                            {formatRelativeDate(c.publishedAt)}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 min-w-[160px] max-w-[230px] align-top">
-                          <div className="font-mono text-[11px] font-medium text-sky-200 truncate">
-                            {vendorProduct}
-                          </div>
-                          <div
-                            title={c.description}
-                            className="mt-0.5 text-[11px] text-slate-300 line-clamp-2"
-                          >
-                            {summarizeCveTitle(c.description)}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          <PriorityPill score={c.priorityScore} />
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          <div className="flex flex-wrap gap-1">
-                            <SeverityBadge severity={c.severity} />
-                            {c.isKev && <KevBadge ransomware={c.kevRansomware} />}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-slate-200 whitespace-nowrap align-top">
-                          {cvss !== null ? cvss.toFixed(1) : "—"} ·{" "}
-                          {c.epssScore !== null ? `${(c.epssScore * 100).toFixed(1)}%` : "—"}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+      {data && !data.dbConfigured && (
+        <div className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
+          Database is not configured yet. Connect Neon PostgreSQL in Vercel/environment variables
+          and run schema push to populate live feeds.
         </div>
+      )}
 
+      {syncMessage && (
+        <div className="mb-5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-sm text-sky-200">
+          {syncMessage}
+        </div>
+      )}
+
+      {/* Top Row KPI Stat Cards with Sparklines + New KEV 7d + KEV Due 14d */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 mb-6">
+        <Link
+          href="/cves"
+          className="rounded-xl border border-slate-800 bg-slate-900/65 p-4 hover:border-slate-700 transition"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-slate-300">Tracked CVEs</p>
+              <p className="mt-1 text-2xl font-bold text-white">
+                {loading && !data ? "—" : (data?.stats.totalCves ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <SparklineSvg values={analytics?.kpiTrends.cveSpark ?? []} color="#38bdf8" />
+          </div>
+          <DeltaBadge delta={analytics?.kpiTrends.totalCvesDelta ?? 0} label={compareLabel} />
+        </Link>
+
+        <Link
+          href="/cves?severity=CRITICAL"
+          className="rounded-xl border border-rose-500/25 bg-slate-900/65 p-4 hover:border-rose-500/50 transition"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-rose-300">Critical CVEs</p>
+              <p className="mt-1 text-2xl font-bold text-white">
+                {loading && !data ? "—" : (data?.stats.criticalCves ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <SparklineSvg values={analytics?.kpiTrends.criticalSpark ?? []} color="#f43f5e" />
+          </div>
+          <DeltaBadge delta={analytics?.kpiTrends.criticalCvesDelta ?? 0} label={compareLabel} />
+        </Link>
+
+        <Link
+          href="/cves?kev=true"
+          className="rounded-xl border border-amber-500/25 bg-slate-900/65 p-4 hover:border-amber-500/50 transition"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-amber-300">Total CISA KEV</p>
+              <p className="mt-1 text-2xl font-bold text-white">
+                {loading && !data ? "—" : (data?.stats.kevCount ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <Flame className="h-5 w-5 text-amber-400" />
+          </div>
+          <DeltaBadge delta={analytics?.kpiTrends.kevDelta ?? 0} label={compareLabel} />
+        </Link>
+
+        <Link
+          href="/cves?kev=true"
+          className="rounded-xl border border-orange-500/25 bg-slate-900/65 p-4 hover:border-orange-500/50 transition"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-orange-300">New KEV (7d)</p>
+              <p className="mt-1 text-2xl font-bold text-white">
+                {loading && !data ? "—" : (analytics?.kpiTrends.newKev7d ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <ShieldAlert className="h-5 w-5 text-orange-400" />
+          </div>
+          <DeltaBadge delta={analytics?.kpiTrends.newKev7dDelta ?? 0} label="vs prev 7d" />
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("vulnerabilities")}
+          className="text-left rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 hover:border-rose-400/60 transition"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-rose-300">KEV Due ≤14d</p>
+              <p className="mt-1 text-2xl font-bold text-white">
+                {loading && !data ? "—" : (analytics?.kpiTrends.kevDue14d ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <Clock className="h-5 w-5 text-rose-400" />
+          </div>
+          <p className="mt-1.5 text-[11px] text-rose-200">Federal patching deadline</p>
+        </button>
+
+        <Link
+          href="/intel"
+          className="rounded-xl border border-sky-500/25 bg-slate-900/65 p-4 hover:border-sky-500/50 transition"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-sky-300">Active Threat IOCs</p>
+              <p className="mt-1 text-2xl font-bold text-white">
+                {loading && !data ? "—" : (data?.stats.activeIocs ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <SparklineSvg values={analytics?.kpiTrends.iocSpark ?? []} color="#10b981" />
+          </div>
+          <DeltaBadge delta={analytics?.kpiTrends.iocsDelta ?? 0} label={compareLabel} />
+        </Link>
+      </div>
+
+      {/* Category Tabs */}
+      <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+        {(
+          [
+            { id: "vulnerabilities", label: "Vulnerabilities", icon: AlertTriangle },
+            { id: "feeds", label: "Threat Feeds", icon: Radar },
+            { id: "triage", label: "IP Triage", icon: Activity },
+            { id: "system", label: "System & Health", icon: Cpu },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                active
+                  ? "bg-sky-500/15 border border-sky-500/50 text-sky-200"
+                  : "border border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-white"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: VULNERABILITIES */}
+      {activeTab === "vulnerabilities" && (
         <div className="space-y-6">
-          <div className="rounded-xl border border-slate-800 bg-[#070d1c] p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">API Quota Health</h2>
-              <Link href="/settings" className="text-xs text-cyan-400 hover:underline">
-                Manage Keys
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <ChartCard
+              title="CVE Priority Matrix (CVSS vs EPSS)"
+              subtitle="Top-right = PATCH NOW (CVSS ≥ 7 & EPSS ≥ 50%). KEV highlighted in amber."
+              filename="cve-priority-matrix"
+              loading={loading && !data}
+              isEmpty={!analytics?.vulnerabilities.priorityMatrix.length}
+            >
+              <ScatterMatrixChart
+                points={analytics?.vulnerabilities.priorityMatrix ?? []}
+                severityColors={SEVERITY_COLORS}
+                onSelectCve={(cveId) => router.push(`/cves?q=${encodeURIComponent(cveId)}`)}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="CVE Volume Over Time"
+              subtitle={`Daily CVEs split by severity (${range})`}
+              filename="cve-volume-over-time"
+              loading={loading && !data}
+              isEmpty={!cveVolumeData.some((d) => d.values.CRITICAL + d.values.HIGH + d.values.MEDIUM > 0)}
+            >
+              <StackedBarChart
+                data={cveVolumeData}
+                series={[
+                  { key: "CRITICAL", label: "Critical", color: SEVERITY_COLORS.CRITICAL },
+                  { key: "HIGH", label: "High", color: SEVERITY_COLORS.HIGH },
+                  { key: "MEDIUM", label: "Medium", color: SEVERITY_COLORS.MEDIUM },
+                ]}
+                onSeriesClick={(sev) => router.push(`/cves?severity=${sev}`)}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="Severity Distribution"
+              subtitle="Click a slice to filter the Highest Priority CVEs table below"
+              filename="cve-severity-donut"
+              loading={loading && !data}
+              isEmpty={!analytics?.vulnerabilities.severityDonut.some((s) => s.count > 0)}
+              headerAction={
+                cveSeverityFilter !== "ALL" ? (
+                  <button
+                    type="button"
+                    onClick={() => setCveSeverityFilter("ALL")}
+                    className="rounded-md border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300"
+                  >
+                    Filter: {cveSeverityFilter} ✕
+                  </button>
+                ) : null
+              }
+            >
+              <DonutChart
+                centerLabel="CVEs"
+                activeLabel={cveSeverityFilter === "ALL" ? null : cveSeverityFilter}
+                slices={(analytics?.vulnerabilities.severityDonut ?? []).map((s) => ({
+                  label: s.label,
+                  count: s.count,
+                  color: SEVERITY_COLORS[s.label] ?? "#64748b",
+                }))}
+                onSelect={(sev) =>
+                  setCveSeverityFilter((prev) => (prev === sev ? "ALL" : sev))
+                }
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="KEV Additions Timeline"
+              subtitle="Weekly CISA KEV entries (Ransomware-linked highlighted)"
+              filename="kev-additions-weekly"
+              loading={loading && !data}
+              isEmpty={!kevWeeklyData.length}
+            >
+              <StackedBarChart
+                data={kevWeeklyData}
+                series={[
+                  { key: "ransomware", label: "Ransomware Linked", color: "#f43f5e" },
+                  { key: "other", label: "Other Exploited KEV", color: "#f59e0b" },
+                ]}
+                onSeriesClick={() => router.push("/cves?kev=true")}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title={`Top ${vendorOrProduct === "vendors" ? "Vendors" : "Products"} Affected`}
+              subtitle="Spot exposure across your infrastructure stack"
+              filename={`top-${vendorOrProduct}`}
+              loading={loading && !data}
+              isEmpty={
+                !(
+                  vendorOrProduct === "vendors"
+                    ? analytics?.vulnerabilities.topVendors.length
+                    : analytics?.vulnerabilities.topProducts.length
+                )
+              }
+              headerAction={
+                <div className="inline-flex rounded-md border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setVendorOrProduct("vendors")}
+                    className={`rounded px-2 py-0.5 ${
+                      vendorOrProduct === "vendors" ? "bg-sky-600 text-white" : "text-slate-300"
+                    }`}
+                  >
+                    Vendors
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVendorOrProduct("products")}
+                    className={`rounded px-2 py-0.5 ${
+                      vendorOrProduct === "products" ? "bg-sky-600 text-white" : "text-slate-300"
+                    }`}
+                  >
+                    Products
+                  </button>
+                </div>
+              }
+            >
+              <HorizontalBarChart
+                color="#38bdf8"
+                items={
+                  vendorOrProduct === "vendors"
+                    ? analytics?.vulnerabilities.topVendors ?? []
+                    : analytics?.vulnerabilities.topProducts ?? []
+                }
+                onSelect={(term) => router.push(`/cves?q=${encodeURIComponent(term)}`)}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="EPSS Exploitability Distribution"
+              subtitle="Why risk-based patching prioritizes high-EPSS vulnerabilities"
+              filename="epss-distribution"
+              loading={loading && !data}
+              isEmpty={!analytics?.vulnerabilities.epssDistribution.some((b) => b.count > 0)}
+            >
+              <HistogramChart
+                bars={(analytics?.vulnerabilities.epssDistribution ?? []).map((b, i) => ({
+                  label: b.label,
+                  count: b.count,
+                  color: i >= 4 ? "#f43f5e" : i >= 2 ? "#f97316" : "#38bdf8",
+                }))}
+                onSelect={() => router.push("/cves")}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="KEV Due-Date Countdown"
+              subtitle="Upcoming and recently overdue CISA remediation deadlines"
+              filename="kev-due-countdown"
+              loading={loading && !data}
+              isEmpty={!analytics?.vulnerabilities.kevCountdown.length}
+            >
+              <KevCountdownSvgChart
+                items={analytics?.vulnerabilities.kevCountdown ?? []}
+                onSelectCve={(cveId) => router.push(`/cves?q=${encodeURIComponent(cveId)}`)}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="CWE Weakness Breakdown"
+              subtitle="Root weakness classes (Injection/RCE, Memory Safety, Auth)"
+              filename="cwe-breakdown"
+              loading={loading && !data}
+              isEmpty={!analytics?.vulnerabilities.cweBreakdown.length}
+            >
+              <HorizontalBarChart
+                color="#a855f7"
+                items={analytics?.vulnerabilities.cweBreakdown ?? []}
+                onSelect={(label) =>
+                  router.push(`/cves?q=${encodeURIComponent(label.split(" ")[0])}`)
+                }
+              />
+            </ChartCard>
+          </div>
+
+          {/* Interactive Highest Priority CVEs Table */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-sky-400" />
+                <h2 className="text-sm font-semibold text-white">Highest Priority CVEs</h2>
+                {cveSeverityFilter !== "ALL" && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-medium text-sky-200">
+                    <Filter className="h-3 w-3" />
+                    {cveSeverityFilter}
+                    <button
+                      type="button"
+                      onClick={() => setCveSeverityFilter("ALL")}
+                      className="ml-1 text-sky-300 hover:text-white"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                )}
+              </div>
+              <Link href="/cves" className="text-xs font-medium text-sky-400 hover:text-sky-300">
+                View all CVEs →
               </Link>
             </div>
-            <div className="space-y-3">
-              {(data?.quotas ?? []).map((q) => {
-                const pct = Math.min(100, Math.round((q.used / q.limit) * 100));
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-800 text-slate-300">
+                  <tr>
+                    <th className="px-4 py-2.5">CVE / Summary</th>
+                    <th className="px-4 py-2.5">Vendor · Product</th>
+                    <th className="px-4 py-2.5">Severity</th>
+                    <th className="px-4 py-2.5">CVSS / EPSS</th>
+                    <th className="px-4 py-2.5">Priority</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {filteredTopCves.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-slate-300">
+                        {cveSeverityFilter !== "ALL"
+                          ? `No ${cveSeverityFilter} CVEs in current priority slice.`
+                          : "No CVEs ingested yet. Click Sync CVEs above."}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTopCves.map((c) => (
+                      <tr key={c.cveId} className="hover:bg-slate-800/40">
+                        <td className="px-4 py-3 max-w-md">
+                          <div className="flex items-center gap-1.5">
+                            <Link
+                              href={`/cves?q=${c.cveId}`}
+                              className="font-mono font-semibold text-sky-400 hover:underline"
+                            >
+                              {c.cveId}
+                            </Link>
+                            {c.isKev && <KevBadge />}
+                          </div>
+                          <p className="mt-1 text-[11px] leading-snug text-slate-200 line-clamp-2">
+                            {getShortCveTitle(c.description)}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-slate-200 font-medium">
+                          {formatCveComponent(c)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <SeverityBadge severity={c.severity} />
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-200">
+                          {c.cvssV4Score ?? c.cvssV3Score ?? "—"} /{" "}
+                          {c.epssScore !== null ? `${(c.epssScore * 100).toFixed(1)}%` : "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <PriorityPill score={c.priorityScore} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: THREAT FEEDS */}
+      {activeTab === "feeds" && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <ChartCard
+            title="IOC Mix"
+            subtitle="Active IOC breakdown (click a category to open its section)"
+            filename="ioc-mix-donut"
+            loading={loading && !data}
+            isEmpty={!analytics?.threatFeeds.iocMix.some((s) => s.count > 0)}
+          >
+            <DonutChart
+              centerLabel="IOCs"
+              slices={(analytics?.threatFeeds.iocMix ?? []).map((s) => ({
+                label: s.label,
+                count: s.count,
+                color: IOC_TYPE_COLORS[s.label] ?? "#64748b",
+              }))}
+              onSelect={(label) => {
+                if (label === "Domain") router.push("/domains");
+                else if (label === "Hostname") router.push("/hostnames");
+                else if (label === "Hash") router.push("/hashes");
+                else router.push("/intel?type=ip");
+              }}
+            />
+          </ChartCard>
+
+          <ChartCard
+            title="New IOCs per Day by Source"
+            subtitle={`Stacked daily ingestion (${range})`}
+            filename="new-iocs-daily-by-source"
+            loading={loading && !data}
+            isEmpty={!iocDailyStackedData.some((d) => Object.keys(d.values).length > 0)}
+          >
+            <StackedBarChart
+              data={iocDailyStackedData}
+              series={dailyFeedSources}
+              onSeriesClick={(src) => router.push(`/intel?source=${encodeURIComponent(src)}`)}
+            />
+          </ChartCard>
+
+          <ChartCard
+            title="Source Contribution"
+            subtitle="Which threat feed supplies the most active IOCs"
+            filename="source-contribution"
+            loading={loading && !data}
+            isEmpty={!analytics?.threatFeeds.sourceContribution.length}
+          >
+            <HorizontalBarChart
+              items={(analytics?.threatFeeds.sourceContribution ?? []).map((s) => ({
+                label: SOURCE_LABELS[s.label] ?? s.label,
+                count: s.count,
+              }))}
+              colorForLabel={(display) => {
+                const key =
+                  Object.entries(SOURCE_LABELS).find(([, v]) => v === display)?.[0] ?? display;
+                return SOURCE_COLORS[key] ?? "#38bdf8";
+              }}
+              onSelect={(display) => {
+                const key =
+                  Object.entries(SOURCE_LABELS).find(([, v]) => v === display)?.[0] ?? display;
+                router.push(`/intel?source=${encodeURIComponent(key)}`);
+              }}
+            />
+          </ChartCard>
+
+          <ChartCard
+            title="Top Malware Families"
+            subtitle="Click a malware family to open matching hashes"
+            filename="top-malware-families"
+            loading={loading && !data}
+            isEmpty={!analytics?.threatFeeds.topMalwareFamilies.length}
+          >
+            <HorizontalBarChart
+              color="#10b981"
+              items={analytics?.threatFeeds.topMalwareFamilies ?? []}
+              onSelect={(family) => router.push(`/hashes?q=${encodeURIComponent(family)}`)}
+            />
+          </ChartCard>
+
+          <ChartCard
+            title="Phishing Hosting Abuse"
+            subtitle="Top parent hosting services seen in malicious hostnames"
+            filename="phishing-hosting-abuse"
+            loading={loading && !data}
+            isEmpty={!analytics?.threatFeeds.phishingHostingAbuse.length}
+          >
+            <HorizontalBarChart
+              color="#f97316"
+              items={analytics?.threatFeeds.phishingHostingAbuse ?? []}
+              onSelect={(root) => router.push(`/hostnames?q=${encodeURIComponent(root)}`)}
+            />
+          </ChartCard>
+
+          <ChartCard
+            title="TLD Ranking"
+            subtitle="Top-level domains attracting malicious domains & phishing"
+            filename="tld-ranking"
+            loading={loading && !data}
+            isEmpty={!analytics?.threatFeeds.tldRanking.length}
+          >
+            <HorizontalBarChart
+              color="#a855f7"
+              items={analytics?.threatFeeds.tldRanking ?? []}
+              onSelect={(tld) => router.push(`/domains?q=${encodeURIComponent(tld)}`)}
+            />
+          </ChartCard>
+
+          <ChartCard
+            title="IOC Age Distribution"
+            subtitle="Indicator freshness to guide TTL & expiry rules"
+            filename="ioc-age-histogram"
+            loading={loading && !data}
+            isEmpty={!analytics?.threatFeeds.iocAgeHistogram.some((b) => b.count > 0)}
+          >
+            <HistogramChart
+              defaultColor="#38bdf8"
+              bars={analytics?.threatFeeds.iocAgeHistogram ?? []}
+              onSelect={() => router.push("/intel")}
+            />
+          </ChartCard>
+
+          <ChartCard
+            title="Confidence Distribution"
+            subtitle="Active IOC volume across feed confidence tiers"
+            filename="confidence-distribution"
+            loading={loading && !data}
+            isEmpty={!analytics?.threatFeeds.confidenceDistribution.some((b) => b.count > 0)}
+          >
+            <HistogramChart
+              bars={(analytics?.threatFeeds.confidenceDistribution ?? []).map((b, i) => ({
+                label: b.label,
+                count: b.count,
+                color: i >= 3 ? "#f43f5e" : i === 2 ? "#f59e0b" : "#38bdf8",
+              }))}
+              onSelect={() => router.push("/intel")}
+            />
+          </ChartCard>
+        </div>
+      )}
+
+      {/* TAB 3: IP TRIAGE */}
+      {activeTab === "triage" && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <ChartCard
+              title="Country Breakdown (Triaged IPs)"
+              subtitle="Geographic distribution of investigated & suspicious IPs"
+              filename="ip-triage-countries"
+              loading={loading && !data}
+              isEmpty={!analytics?.ipTriage.countries.length}
+            >
+              <HorizontalBarChart
+                color="#38bdf8"
+                items={analytics?.ipTriage.countries ?? []}
+                onSelect={() => router.push("/triage")}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="Top ASNs & Hosting Providers"
+              subtitle="Autonomous systems where investigated infrastructure clusters"
+              filename="ip-triage-asns"
+              loading={loading && !data}
+              isEmpty={!analytics?.ipTriage.topAsns.length}
+            >
+              <HorizontalBarChart
+                color="#a855f7"
+                items={analytics?.ipTriage.topAsns ?? []}
+                onSelect={() => router.push("/triage")}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="Verdict Split"
+              subtitle="Triaged IP outcomes across Malicious, Suspicious & Clean"
+              filename="ip-verdict-split"
+              loading={loading && !data}
+              isEmpty={!analytics?.ipTriage.verdictSplit.length}
+            >
+              <HistogramChart
+                bars={(analytics?.ipTriage.verdictSplit ?? []).map((v) => ({
+                  label: v.label,
+                  count: v.count,
+                  color: VERDICT_COLORS[v.label] ?? "#64748b",
+                }))}
+                onSelect={() => router.push("/triage")}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="Common Open Ports"
+              subtitle="Most frequent open ports seen in Shodan InternetDB lookups"
+              filename="ip-common-ports"
+              loading={loading && !data}
+              isEmpty={!analytics?.ipTriage.openPorts.length}
+            >
+              <HorizontalBarChart
+                color="#f97316"
+                items={(analytics?.ipTriage.openPorts ?? []).map((p) => ({
+                  label: `Port ${p.label}`,
+                  count: p.count,
+                }))}
+                onSelect={() => router.push("/triage")}
+              />
+            </ChartCard>
+
+            <div className="lg:col-span-2">
+              <ChartCard
+                title="Risk Score Timeline (Repeat-Checked IPs)"
+                subtitle="Tracks how an IP's risk score evolves when checked multiple times"
+                filename="repeat-ip-risk-timeline"
+                loading={loading && !data}
+                isEmpty={!analytics?.ipTriage.repeatIpTimelines.length}
+                emptyMessage="Check the same IP more than once in IP Triage to track its risk score over time."
+              >
+                <RepeatIpTimelineChart
+                  timelines={analytics?.ipTriage.repeatIpTimelines ?? []}
+                  onSelectIp={(ip) => router.push(`/triage?ip=${encodeURIComponent(ip)}`)}
+                />
+              </ChartCard>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-sky-400" />
+                <h2 className="text-sm font-semibold text-white">Recent IP Triages</h2>
+              </div>
+              <Link href="/triage" className="text-xs font-medium text-sky-400 hover:text-sky-300">
+                Open IP Triage →
+              </Link>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-800 text-slate-300">
+                  <tr>
+                    <th className="px-4 py-2.5">IP Address</th>
+                    <th className="px-4 py-2.5">Verdict</th>
+                    <th className="px-4 py-2.5">Risk</th>
+                    <th className="px-4 py-2.5">Checked</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {!data?.recentIps?.length ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-8 text-center text-slate-300">
+                        {data?.isGuest
+                          ? "Sign in with an operator account to inspect saved IP triage history."
+                          : "No IPs triaged yet. Go to IP Triage to inspect an address."}
+                      </td>
+                    </tr>
+                  ) : (
+                    data.recentIps.map((item) => (
+                      <tr key={item.ip} className="hover:bg-slate-800/40">
+                        <td className="px-4 py-2.5 font-mono text-sky-400">
+                          <Link href={`/triage?ip=${encodeURIComponent(item.ip)}`} className="hover:underline">
+                            {item.ip}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <VerdictBadge verdict={item.verdict} />
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-slate-100">{item.riskScore}/100</td>
+                        <td className="px-4 py-2.5 text-slate-300">
+                          {formatRelativeDate(item.updatedAt)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: SYSTEM & HEALTH */}
+      {activeTab === "system" && (
+        <div className="space-y-6">
+          {/* Quota Gauges (Radial SVG gauges with resets-in countdown) */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-white">API Quota Gauges</h3>
+                <p className="text-xs text-slate-300">
+                  Live provider request budgets and upcoming window resets
+                </p>
+              </div>
+              <Link href="/settings" className="text-xs font-medium text-sky-400 hover:text-sky-300">
+                Manage API Keys →
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {Object.entries(data?.quotas ?? {}).map(([provider, q]) => (
+                <RadialQuotaGauge
+                  key={provider}
+                  provider={provider}
+                  used={q.used}
+                  limit={q.limit}
+                  resetsInLabel={formatQuotaReset(q.windowSeconds, nowMs)}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <ChartCard
+              title="Cron Sync History"
+              subtitle="Records upserted per run (green = success, amber = partial, red = failed)"
+              filename="sync-history"
+              loading={loading && !data}
+              isEmpty={!analytics?.system.syncHistory.length}
+            >
+              <HistogramChart
+                bars={(analytics?.system.syncHistory ?? []).map((r) => ({
+                  label: r.jobName.replace("sync_", ""),
+                  count: r.recordsUpserted,
+                  color:
+                    r.status === "success"
+                      ? "#10b981"
+                      : r.status === "partial"
+                      ? "#f59e0b"
+                      : "#f43f5e",
+                  subtitle: `${r.jobName} · ${r.status} · ${r.recordsUpserted.toLocaleString()} rows (${formatRelativeDate(r.startedAt)})`,
+                }))}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title="Analyst Activity & Quota Saved"
+              subtitle="Daily IP triage lookups split by Cache Hits vs Fresh API Calls"
+              filename="analyst-activity"
+              loading={loading && !data}
+              isEmpty={
+                !analystDailyData.some((d) => d.values.cacheHits + d.values.freshCalls > 0)
+              }
+              emptyMessage="No personal IP lookup telemetry recorded in this date window."
+            >
+              <StackedBarChart
+                data={analystDailyData}
+                series={[
+                  { key: "cacheHits", label: "Cache Hits (Quota Saved)", color: "#10b981" },
+                  { key: "freshCalls", label: "Fresh API Calls", color: "#38bdf8" },
+                ]}
+              />
+            </ChartCard>
+          </div>
+
+          {/* Feed Freshness Status Row */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Feed Freshness Status</h3>
+                <p className="text-xs text-slate-300">
+                  Last active indicator ingestion time per upstream threat feed
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] text-slate-300">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" /> ≤24h
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-amber-400" /> ≤72h
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-rose-500" /> Stale
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {(analytics?.system.feedFreshness ?? []).map((f) => {
+                const dotClass =
+                  f.health === "green"
+                    ? "bg-emerald-400"
+                    : f.health === "amber"
+                    ? "bg-amber-400"
+                    : "bg-rose-500";
                 return (
-                  <div key={q.provider}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="text-slate-200">{q.label}</span>
-                      <span className="font-mono text-slate-300">
-                        {q.used}/{q.limit} ({q.window})
-                      </span>
+                  <Link
+                    key={f.source}
+                    href={`/intel?source=${encodeURIComponent(f.source)}`}
+                    className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs hover:border-sky-500/40 transition"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className={`h-2.5 w-2.5 rounded-full ${dotClass}`} />
+                      <div>
+                        <p className="font-semibold text-slate-100">
+                          {SOURCE_LABELS[f.source] ?? f.source}
+                        </p>
+                        <p className="text-[11px] text-slate-300">
+                          {f.lastSeen ? formatRelativeDate(f.lastSeen) : "Not synced yet"}
+                        </p>
+                      </div>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          pct > 85 ? "bg-rose-500" : pct > 60 ? "bg-amber-500" : "bg-cyan-400"
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
+                    <span className="font-mono text-slate-200">
+                      {f.activeCount.toLocaleString()} IOCs
+                    </span>
+                  </Link>
                 );
               })}
             </div>
           </div>
-
-          <div className="rounded-xl border border-slate-800 bg-[#070d1c] p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">Recent IP Triage</h2>
-              <Link href="/triage" className="text-xs text-cyan-400 hover:underline">
-                Workbench
-              </Link>
-            </div>
-            {(data?.recentIps ?? []).length === 0 ? (
-              <p className="text-xs text-slate-300">No IP lookups recorded yet.</p>
-            ) : (
-              <div className="space-y-2">
-                {data!.recentIps.map((item) => (
-                  <Link
-                    key={item.ip}
-                    href={`/triage?ip=${encodeURIComponent(item.ip)}`}
-                    className="flex items-center justify-between rounded-lg border border-slate-800/80 bg-[#040814] px-3 py-2 hover:border-slate-700"
-                  >
-                    <div>
-                      <div className="font-mono text-xs font-semibold text-slate-100">
-                        {item.ip}
-                      </div>
-                      <div className="text-[11px] text-slate-300">
-                        {formatRelativeDate(item.updatedAt)}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-slate-300">{item.riskScore}/100</span>
-                      <VerdictBadge verdict={item.verdict} />
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
-      </div>
+      )}
     </SocShell>
   );
 }

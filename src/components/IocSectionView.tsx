@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Download, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
@@ -49,15 +50,16 @@ const SECTION_META: Record<
   },
 };
 
-export function IocSectionView({ section }: { section: IocSectionKind }) {
+function IocSectionInner({ section }: { section: IocSectionKind }) {
+  const searchParams = useSearchParams();
   const meta = SECTION_META[section];
   const { data: session } = useSession();
   const isGuest =
     (session?.user as { role?: string } | undefined)?.role === "guest" ||
     session?.user?.id === "guest-demo";
 
-  const [q, setQ] = useState("");
-  const [source, setSource] = useState("all");
+  const [q, setQ] = useState(searchParams.get("q") || "");
+  const [source, setSource] = useState(searchParams.get("source") || "all");
   const [items, setItems] = useState<IocRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -513,5 +515,19 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
         onInspect={runLookupForValue}
       />
     </SocShell>
+  );
+}
+
+export function IocSectionView({ section }: { section: IocSectionKind }) {
+  return (
+    <Suspense
+      fallback={
+        <SocShell title={SECTION_META[section].title}>
+          <div className="h-64 animate-pulse rounded-xl border border-slate-800 bg-slate-900/60" />
+        </SocShell>
+      }
+    >
+      <IocSectionInner section={section} />
+    </Suspense>
   );
 }

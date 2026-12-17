@@ -14,9 +14,15 @@ import { requireApiSession } from "@/lib/security/auth-helpers";
 import { getAllQuotaUsages, isRedisConfigured } from "@/lib/cache/redis";
 import { listUserApiKeySummaries } from "@/lib/storage/user-store";
 
-export async function GET() {
+import {
+  buildDashboardAnalytics,
+  parseDashboardRange,
+} from "@/lib/analytics/dashboard-analytics";
+
+export async function GET(request: Request) {
   const session = await requireApiSession();
   if (!session.ok) return session.response;
+  const range = parseDashboardRange(new URL(request.url).searchParams.get("range"));
 
   const [quotas, keySummaries] = await Promise.all([
     getAllQuotaUsages(),
@@ -103,7 +109,7 @@ export async function GET() {
       .select()
       .from(cves)
       .orderBy(desc(cves.priorityScore), desc(cves.publishedAt))
-      .limit(8),
+      .limit(40),
     session.isGuest
       ? Promise.resolve([])
       : db
@@ -122,12 +128,19 @@ export async function GET() {
     db.select().from(syncRuns).orderBy(desc(syncRuns.startedAt)).limit(8),
   ]);
 
+  const analytics = await buildDashboardAnalytics({
+    range,
+    userId: session.userId,
+    isGuest: session.isGuest,
+  });
+
   return NextResponse.json({
     dbConfigured: true,
     isGuest: session.isGuest,
     user: { name: session.actor, email: session.email, role: session.role },
     services,
     quotas,
+    analytics,
     stats: {
       totalCves: cveCountRows[0]?.count ?? 0,
       criticalCves: criticalCountRows[0]?.count ?? 0,

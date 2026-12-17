@@ -67,14 +67,17 @@ interface CveRow {
 function CvesContent() {
   const searchParams = useSearchParams();
   const initialQ = searchParams.get("q") || "";
+  const initialKevOnly = searchParams.get("kev") === "true";
+  const rawSev = (searchParams.get("severity") || "ALL").toUpperCase();
+  const initialSeverity = ["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(rawSev) ? rawSev : "ALL";
   const { data: session } = useSession();
   const isGuest =
     (session?.user as { role?: string } | undefined)?.role === "guest" ||
     session?.user?.id === "guest-demo";
 
   const [q, setQ] = useState(initialQ);
-  const [severity, setSeverity] = useState("ALL");
-  const [kevOnly, setKevOnly] = useState(false);
+  const [severity, setSeverity] = useState(initialSeverity);
+  const [kevOnly, setKevOnly] = useState(initialKevOnly);
   const [minEpss, setMinEpss] = useState("0");
   const [sort, setSort] = useState("priority");
   const [items, setItems] = useState<CveRow[]>([]);

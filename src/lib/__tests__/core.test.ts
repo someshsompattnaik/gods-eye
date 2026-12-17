@@ -22,6 +22,14 @@ import { buildIocsExcelBuffer, defangIndicator } from "../export/excel";
 import { buildCveAdvisoryDocxBuffer } from "../export/word";
 import { validateRegistrableEmail } from "../security/email-guard";
 import { resolveHashPresentation } from "../utils";
+import {
+  getSeverityColor,
+  getSourceColor,
+  getVerdictColor,
+  parseDashboardRange,
+  SEVERITY_COLORS,
+  SOURCE_COLORS,
+} from "../analytics/colors";
 
 test("IP guard blocks RFC1918, loopback, metadata, and IPv4-mapped private IPs", () => {
   const priv = validateAndClassifyIp("10.12.4.5");
@@ -355,4 +363,18 @@ test("Email guard blocks fake, reserved, disposable, and typo domains while allo
   const validGmail = await validateRegistrableEmail("Analyst@Gmail.com");
   assert.equal(validGmail.valid, true);
   assert.equal(validGmail.normalized, "analyst@gmail.com");
+});
+
+test("Dashboard analytics range parser and fixed palette consistency", () => {
+  assert.equal(parseDashboardRange("24h"), "24h");
+  assert.equal(parseDashboardRange("7d"), "7d");
+  assert.equal(parseDashboardRange("30d"), "30d");
+  assert.equal(parseDashboardRange("90d"), "90d");
+  assert.equal(parseDashboardRange("invalid"), "30d");
+  assert.equal(parseDashboardRange(null), "30d");
+
+  assert.equal(getSeverityColor("critical"), SEVERITY_COLORS.CRITICAL);
+  assert.equal(getSeverityColor("LOW"), SEVERITY_COLORS.LOW);
+  assert.equal(getSourceColor("threatfox"), SOURCE_COLORS.threatfox);
+  assert.equal(getVerdictColor("MALICIOUS"), "#f43f5e");
 });

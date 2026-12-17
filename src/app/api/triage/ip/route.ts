@@ -78,7 +78,11 @@ export async function POST(request: Request) {
             actor: session.actor,
             action: parsed.data.deepCheck ? "ip_deep_check" : "ip_triage",
             target: report.ip,
-            details: { verdict: report.verdict, riskScore: report.riskScore },
+            details: {
+              verdict: report.verdict,
+              riskScore: report.riskScore,
+              fromCache: report.fromCache,
+            },
           })
           .catch(() => {});
       }
