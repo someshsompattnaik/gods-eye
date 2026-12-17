@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Eye, Mail } from "lucide-react";
+import { ArrowLeft, Mail } from "lucide-react";
+import { GodsEyeLogo } from "@/components/GodsEyeLogo";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -51,7 +52,7 @@ export default function ForgotPasswordPage() {
           </Link>
 
           <div className="flex items-center gap-2.5 mb-6">
-            <Eye className="h-6 w-6 text-sky-400" />
+            <GodsEyeLogo className="h-8 w-8" />
             <div>
               <h1 className="text-lg font-bold text-white">Reset Password</h1>
               <p className="text-xs text-slate-300">GOD&apos;S Eye Account Recovery</p>

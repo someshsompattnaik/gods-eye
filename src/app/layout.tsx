@@ -17,6 +17,10 @@ export const metadata: Metadata = {
   title: "GOD'S Eye — Threat Intelligence & CVE Monitor",
   description:
     "Monitor daily critical CVEs, CISA KEV advisories, and IP reputation with your own API keys.",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
+  },
 };
 
 export default function RootLayout({

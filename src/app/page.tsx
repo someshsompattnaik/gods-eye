@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Database, Eye, KeyRound, Search, ShieldAlert } from "lucide-react";
+import { Database, KeyRound, Search, ShieldAlert } from "lucide-react";
 import { SciFiGlobeCanvas } from "@/components/SciFiGlobeCanvas";
 import { LandingShowcase } from "@/components/LandingShowcase";
 import { TryDemoButton } from "@/components/TryDemoButton";
+import { GodsEyeLogo } from "@/components/GodsEyeLogo";
 
 const FEATURES = [
   {
@@ -45,7 +46,7 @@ export default function LandingPage() {
       {/* Header */}
       <header className="relative z-10 mx-auto w-full max-w-6xl flex flex-wrap items-center justify-between gap-3 px-6 py-6">
         <Link href="/" className="flex items-center gap-2.5">
-          <Eye className="h-5 w-5 text-sky-400" />
+          <GodsEyeLogo className="h-7 w-7" />
           <span className="text-base font-semibold tracking-wide text-white">
             GOD&apos;S Eye
           </span>

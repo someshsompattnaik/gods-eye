@@ -9,7 +9,6 @@ import {
   Bell,
   ChevronDown,
   Database,
-  Eye,
   Globe,
   Hash,
   LogOut,
@@ -21,6 +20,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { GodsEyeLogo } from "@/components/GodsEyeLogo";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -167,8 +167,8 @@ export function SocShell({
           href="/"
           className="flex h-16 items-center gap-2.5 border-b border-slate-800/90 px-5 hover:bg-slate-900/40 transition-colors"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/15 border border-sky-400/40 text-sky-300">
-            <Eye className="h-4 w-4" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/10 border border-sky-400/35">
+            <GodsEyeLogo className="h-6 w-6" />
           </div>
           <div className="text-sm font-bold tracking-wide text-white">
             GOD&apos;S Eye
@@ -202,7 +202,7 @@ export function SocShell({
           <aside className="relative z-10 flex w-64 flex-col bg-[#080e1c] border-r border-slate-800">
             <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
               <div className="flex items-center gap-2">
-                <Eye className="h-5 w-5 text-sky-400" />
+                <GodsEyeLogo className="h-6 w-6" />
                 <span className="font-bold text-white">GOD&apos;S Eye</span>
               </div>
               <button

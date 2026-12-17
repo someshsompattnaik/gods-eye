@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Eye, UserPlus } from "lucide-react";
+import { ArrowLeft, UserPlus } from "lucide-react";
+import { GodsEyeLogo } from "@/components/GodsEyeLogo";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -73,7 +74,7 @@ export default function RegisterPage() {
           </Link>
 
           <div className="flex items-center gap-2.5 mb-6">
-            <Eye className="h-6 w-6 text-sky-400" />
+            <GodsEyeLogo className="h-8 w-8" />
             <div>
               <h1 className="text-lg font-bold text-white">GOD&apos;S Eye</h1>
               <p className="text-xs text-slate-300">Create your account</p>

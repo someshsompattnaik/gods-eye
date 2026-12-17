@@ -4,8 +4,9 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Eye, Lock } from "lucide-react";
+import { ArrowLeft, Lock } from "lucide-react";
 import { TryDemoButton } from "@/components/TryDemoButton";
+import { GodsEyeLogo } from "@/components/GodsEyeLogo";
 
 function LoginForm() {
   const router = useRouter();
@@ -50,7 +51,7 @@ function LoginForm() {
         </Link>
 
         <div className="flex items-center gap-2.5 mb-6">
-          <Eye className="h-6 w-6 text-sky-400" />
+          <GodsEyeLogo className="h-8 w-8" />
           <div>
             <h1 className="text-lg font-bold text-white">GOD&apos;S Eye</h1>
             <p className="text-xs text-slate-300">Log in to your account</p>

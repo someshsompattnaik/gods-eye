@@ -3,7 +3,8 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
+import { GodsEyeLogo } from "@/components/GodsEyeLogo";
 
 function ResetForm() {
   const router = useRouter();
@@ -54,7 +55,7 @@ function ResetForm() {
     <div className="w-full max-w-md space-y-6">
       <div className="rounded-2xl border border-slate-800 bg-[#080e1c] p-8 shadow-2xl">
         <div className="flex items-center gap-2.5 mb-6">
-          <Eye className="h-6 w-6 text-sky-400" />
+          <GodsEyeLogo className="h-8 w-8" />
           <div>
             <h1 className="text-lg font-bold text-white">Choose New Password</h1>
             <p className="text-xs text-slate-300">GOD&apos;S Eye</p>
