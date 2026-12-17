@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiSession, requireNonGuestSession } from "@/lib/security/auth-helpers";
+import { validateRegistrableEmail } from "@/lib/security/email-guard";
 import {
   changeUserPassword,
   getUserProfile,
@@ -69,9 +70,17 @@ export async function PATCH(request: Request) {
     }
 
     if (parsed.data.action === "update_profile") {
+      const emailCheck = await validateRegistrableEmail(parsed.data.email);
+      if (!emailCheck.valid) {
+        return NextResponse.json(
+          { error: emailCheck.reason || "Email domain cannot receive mail" },
+          { status: 400 }
+        );
+      }
+
       const updated = await updateUserProfile(session.userId, {
         name: parsed.data.name,
-        email: parsed.data.email,
+        email: emailCheck.normalized,
         contact: parsed.data.contact,
       });
       return NextResponse.json({ ok: true, profile: updated });

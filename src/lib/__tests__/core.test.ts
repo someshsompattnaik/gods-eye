@@ -20,6 +20,7 @@ import {
 } from "../security/crypto";
 import { buildIocsExcelBuffer, defangIndicator } from "../export/excel";
 import { buildCveAdvisoryDocxBuffer } from "../export/word";
+import { validateRegistrableEmail } from "../security/email-guard";
 import { resolveHashPresentation } from "../utils";
 
 test("IP guard blocks RFC1918, loopback, metadata, and IPv4-mapped private IPs", () => {
@@ -332,4 +333,26 @@ test("Domain vs Hostname PSL classification, export safety, defanging, and Excel
   });
   assert.ok(docxBuf.byteLength > 4000);
   assert.equal(docxBuf.subarray(0, 2).toString("utf8"), "PK");
+});
+
+test("Email guard blocks fake, reserved, disposable, and typo domains while allowing valid MX domains", async () => {
+  const adminFake = await validateRegistrableEmail("Admin@admin.com", { checkDns: false });
+  assert.equal(adminFake.valid, false);
+
+  const exampleFake = await validateRegistrableEmail("user@example.com", { checkDns: false });
+  assert.equal(exampleFake.valid, false);
+
+  const disposable = await validateRegistrableEmail("bot@mailinator.com", { checkDns: false });
+  assert.equal(disposable.valid, false);
+
+  const typo = await validateRegistrableEmail("user@gmial.com", { checkDns: false });
+  assert.equal(typo.valid, false);
+  assert.match(typo.reason || "", /gmail\.com/);
+
+  const nonExistent = await validateRegistrableEmail("user@nonexistent-godseye-domain-99999.com");
+  assert.equal(nonExistent.valid, false);
+
+  const validGmail = await validateRegistrableEmail("Analyst@Gmail.com");
+  assert.equal(validGmail.valid, true);
+  assert.equal(validGmail.normalized, "analyst@gmail.com");
 });

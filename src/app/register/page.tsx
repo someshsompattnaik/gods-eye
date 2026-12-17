@@ -105,9 +105,12 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                placeholder="you@example.com"
+                placeholder="you@company.com"
                 className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
               />
+              <p className="mt-1 text-[11px] text-slate-300">
+                Real mail-enabled domain required (fake, disposable, or non-MX domains are blocked).
+              </p>
             </div>
 
             <div>

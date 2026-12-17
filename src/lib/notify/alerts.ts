@@ -19,8 +19,9 @@ function escapeHtml(text: string): string {
 }
 
 function resolveResendConfig(overrideKey?: string | null) {
-  const apiKey = overrideKey?.trim() || process.env.RESEND_API_KEY?.trim();
-  const from = process.env.ALERT_FROM_EMAIL?.trim() || "GOD'S Eye <onboarding@resend.dev>";
+  const apiKey = overrideKey?.trim().replace(/^["']+|["']+$/g, "") || process.env.RESEND_API_KEY?.trim().replace(/^["']+|["']+$/g, "");
+  const cleanedFrom = process.env.ALERT_FROM_EMAIL?.trim().replace(/^["']+|["']+$/g, "");
+  const from = cleanedFrom || "Gods Eye <onboarding@resend.dev>";
   return { apiKey, from };
 }
 

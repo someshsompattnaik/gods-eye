@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createUserAccount } from "@/lib/storage/user-store";
 import { sendWelcomeEmail } from "@/lib/notify/alerts";
+import { validateRegistrableEmail } from "@/lib/security/email-guard";
 
 const RegisterSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
@@ -21,7 +22,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await createUserAccount(parsed.data);
+    const emailCheck = await validateRegistrableEmail(parsed.data.email);
+    if (!emailCheck.valid) {
+      return NextResponse.json(
+        { error: emailCheck.reason || "Email domain cannot receive mail" },
+        { status: 400 }
+      );
+    }
+
+    const user = await createUserAccount({
+      ...parsed.data,
+      email: emailCheck.normalized,
+    });
     const origin = new URL(request.url).origin;
     const emailRes = await sendWelcomeEmail({
       to: user.email,
