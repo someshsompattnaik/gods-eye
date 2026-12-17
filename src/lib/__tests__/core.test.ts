@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractUniqueIps, isValidCidr, validateAndClassifyIp } from "../security/ip-guard";
+import {
+  classifyDomainOrHostname,
+  extractUniqueIps,
+  isValidCidr,
+  validateAndClassifyIp,
+} from "../security/ip-guard";
 import { computeCvePriorityScore, matchesWatchlistRule } from "../scoring/cve-priority";
 import { computeIpRiskVerdict } from "../scoring/ip-risk";
 import {
@@ -12,6 +17,7 @@ import {
   maskApiKey,
   verifyPassword,
 } from "../security/crypto";
+import { buildIocsExcelBuffer, defangIndicator } from "../export/excel";
 
 test("IP guard blocks RFC1918, loopback, metadata, and IPv4-mapped private IPs", () => {
   const priv = validateAndClassifyIp("10.12.4.5");
@@ -147,4 +153,68 @@ test("Password scrypt hashing and AES-256-GCM API key vault round-trip cleanly",
   const { rawToken, tokenHash } = generateResetToken();
   assert.equal(tokenHash, hashResetToken(rawToken));
   assert.notEqual(rawToken, tokenHash);
+});
+
+test("Domain vs Hostname classification, defanging, and multi-sheet Excel export work cleanly", async () => {
+  assert.equal(classifyDomainOrHostname("ndzeywcp.info"), "domain");
+  assert.equal(classifyDomainOrHostname("giris.xn--trbnanc-pya4b.ml"), "hostname");
+  assert.equal(classifyDomainOrHostname("test.duckdns.org"), "hostname");
+  assert.equal(defangIndicator("195.178.110.218"), "195[.]178[.]110[.]218");
+
+  const buf = await buildIocsExcelBuffer({
+    section: "all",
+    defang: true,
+    ipv4Rows: [
+      {
+        iocType: "ip",
+        value: "195.178.110.218",
+        source: "blocklist_de",
+        threatType: "ssh_bruteforce",
+        malwareFamily: null,
+        referenceUrl: null,
+        metadata: { description: "SSH honeypot" },
+      },
+    ],
+    domainRows: [
+      {
+        iocType: "domain",
+        value: "ndzeywcp.info",
+        source: "threatfox",
+        threatType: "botnet_cc",
+        malwareFamily: null,
+        referenceUrl: null,
+        metadata: { description: "Malicious domain" },
+      },
+    ],
+    hostnameRows: [
+      {
+        iocType: "hostname",
+        value: "login.evil.com",
+        source: "openphish",
+        threatType: "phishing",
+        malwareFamily: null,
+        referenceUrl: null,
+        metadata: { description: "Phishing host" },
+      },
+    ],
+    hashRows: [
+      {
+        iocType: "sha256",
+        value: "a".repeat(64),
+        source: "malwarebazaar",
+        threatType: "malware_sample",
+        malwareFamily: "Lumma",
+        referenceUrl: "https://bazaar.abuse.ch/sample/" + "a".repeat(64),
+        metadata: {
+          md5: "b".repeat(32),
+          sha1: "c".repeat(40),
+          sha256: "a".repeat(64),
+          fileName: "dropper.exe",
+          description: "Lumma Stealer",
+        },
+      },
+    ],
+  });
+  assert.ok(buf.byteLength > 2000);
+  assert.equal(buf.subarray(0, 2).toString("utf8"), "PK");
 });

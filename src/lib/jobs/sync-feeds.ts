@@ -1,14 +1,18 @@
 import "server-only";
-import { eq, lt } from "drizzle-orm";
+import { eq, lt, sql } from "drizzle-orm";
 import { getDb, iocs, syncRuns } from "@/db";
 import {
+  fetchBlocklistDeSshIps,
+  fetchCinsScoreIps,
   fetchFeodoTrackerIocs,
+  fetchMalwareBazaarHashes,
+  fetchOpenPhishHosts,
+  fetchPhishingArmyHosts,
   fetchSpamhausDropCidrs,
   fetchThreatFoxIocs,
   fetchUrlhausRecentIocs,
   type NormalizedIoc,
 } from "@/lib/connectors/threat-feeds";
-
 import { resolveUserProviderKey } from "@/lib/storage/user-store";
 
 export interface SyncFeedsResult {
@@ -36,13 +40,29 @@ export async function runThreatFeedSync(options?: { userId?: string }): Promise<
   const allItems: NormalizedIoc[] = [];
 
   const results = await Promise.allSettled([
-    fetchThreatFoxIocs(3, abuseChKey),
+    fetchThreatFoxIocs(7, abuseChKey),
     fetchUrlhausRecentIocs(abuseChKey),
+    fetchMalwareBazaarHashes(abuseChKey),
     fetchFeodoTrackerIocs(),
     fetchSpamhausDropCidrs(),
+    fetchBlocklistDeSshIps(),
+    fetchCinsScoreIps(),
+    fetchOpenPhishHosts(),
+    fetchPhishingArmyHosts(),
   ]);
 
-  const sourceNames = ["threatfox", "urlhaus", "feodo", "spamhaus_drop"];
+  const sourceNames = [
+    "threatfox",
+    "urlhaus",
+    "malwarebazaar",
+    "feodo",
+    "spamhaus_drop",
+    "blocklist_de",
+    "cinsscore",
+    "openphish",
+    "phishing_army",
+  ];
+
   results.forEach((res, idx) => {
     const name = sourceNames[idx];
     if (res.status === "fulfilled") {
@@ -54,7 +74,6 @@ export async function runThreatFeedSync(options?: { userId?: string }): Promise<
     }
   });
 
-  // Deduplicate within batch on (iocType, value, source)
   const deduped = new Map<string, NormalizedIoc>();
   for (const item of allItems) {
     deduped.set(`${item.iocType}|${item.value}|${item.source}`, item);
@@ -62,7 +81,7 @@ export async function runThreatFeedSync(options?: { userId?: string }): Promise<
 
   let upserted = 0;
   const rows = Array.from(deduped.values());
-  const chunkSize = 100;
+  const chunkSize = 200;
 
   for (let i = 0; i < rows.length; i += chunkSize) {
     const chunk = rows.slice(i, i + chunkSize);
@@ -81,6 +100,7 @@ export async function runThreatFeedSync(options?: { userId?: string }): Promise<
           confidence: item.confidence,
           tags: item.tags,
           referenceUrl: item.referenceUrl ?? null,
+          metadata: item.metadata ?? {},
           firstSeen: item.firstSeen,
           lastSeen: item.lastSeen ?? null,
           expiresAt: item.expiresAt ?? null,
@@ -91,7 +111,9 @@ export async function runThreatFeedSync(options?: { userId?: string }): Promise<
       .onConflictDoUpdate({
         target: [iocs.iocType, iocs.value, iocs.source],
         set: {
-          confidence: chunk[0].confidence,
+          confidence: sql`EXCLUDED.confidence`,
+          metadata: sql`EXCLUDED.metadata`,
+          referenceUrl: sql`EXCLUDED.reference_url`,
           lastSeen: new Date(),
           isActive: true,
           updatedAt: new Date(),
@@ -100,7 +122,6 @@ export async function runThreatFeedSync(options?: { userId?: string }): Promise<
     upserted += chunk.length;
   }
 
-  // Expire stale IOCs
   await db
     .update(iocs)
     .set({ isActive: false })

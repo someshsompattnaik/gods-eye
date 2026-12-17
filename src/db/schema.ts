@@ -145,6 +145,14 @@ export const cveAlerts = pgTable(
   ]
 );
 
+export interface IocMetadata {
+  md5?: string | null;
+  sha1?: string | null;
+  sha256?: string | null;
+  fileName?: string | null;
+  description?: string | null;
+}
+
 export const iocs = pgTable(
   "iocs",
   {
@@ -160,6 +168,7 @@ export const iocs = pgTable(
     confidence: integer("confidence").notNull().default(50),
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
     referenceUrl: text("reference_url"),
+    metadata: jsonb("metadata").$type<IocMetadata>().notNull().default({}),
     firstSeen: timestamp("first_seen", { withTimezone: true }).notNull().defaultNow(),
     lastSeen: timestamp("last_seen", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }),

@@ -192,16 +192,10 @@ export default function ConsoleBriefingPage() {
             Neon PostgreSQL not connected yet (Local Dev Mode active)
           </div>
           <p className="text-xs text-amber-200/80 leading-relaxed">
-            Your account and API keys work locally right now in{" "}
-            <code className="font-mono bg-black/30 px-1 py-0.5 rounded">.godseye-dev.json</code>{" "}
-            so you can test Settings and live IP Triage immediately. Connect{" "}
-            <code className="font-mono bg-black/30 px-1 py-0.5 rounded">DATABASE_URL</code> (Neon)
-            and run <code className="font-mono bg-black/30 px-1 py-0.5 rounded">npx drizzle-kit push</code>{" "}
-            for persistent Vercel CVE &amp; IOC feed storage. See the{" "}
-            <Link href="/database" className="underline text-amber-100">
-              Database tab
-            </Link>{" "}
-            for all 10 tables.
+            Connect{" "}
+            <code className="font-mono bg-black/30 px-1 py-0.5 rounded">DATABASE_URL</code> in{" "}
+            <code className="font-mono bg-black/30 px-1 py-0.5 rounded">.env.local</code> (or Vercel)
+            to enable persistent CVE &amp; IOC feed storage.
           </p>
         </div>
       )}

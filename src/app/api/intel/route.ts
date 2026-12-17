@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, gte, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, iocs, isDatabaseConfigured } from "@/db";
 import { requireApiSession } from "@/lib/security/auth-helpers";
 import { isValidCidr, validateAndClassifyIp } from "@/lib/security/ip-guard";
 
 const ManualIocSchema = z.object({
-  iocType: z.enum(["ip", "cidr", "domain", "url", "sha256", "md5"]),
+  iocType: z.enum(["ip", "cidr", "domain", "hostname", "url", "sha256", "sha1", "md5"]),
   value: z.string().min(2).max(500),
   threatType: z.string().min(2).max(80).default("manual_block"),
   malwareFamily: z.string().max(100).optional(),
@@ -19,7 +19,12 @@ export async function GET(request: Request) {
   if (!session.ok) return session.response;
 
   if (!isDatabaseConfigured()) {
-    return NextResponse.json({ items: [], total: 0, dbConfigured: false });
+    return NextResponse.json({
+      items: [],
+      total: 0,
+      sectionCounts: { ip: 0, domain: 0, hostname: 0, hashes: 0 },
+      dbConfigured: false,
+    });
   }
 
   const url = new URL(request.url);
@@ -42,7 +47,9 @@ export async function GET(request: Request) {
       )!
     );
   }
-  if (type && type !== "all") {
+  if (type === "hashes") {
+    conditions.push(inArray(iocs.iocType, ["sha256", "sha1", "md5"]));
+  } else if (type && type !== "all") {
     conditions.push(eq(iocs.iocType, type));
   }
   if (source && source !== "all") {
@@ -55,7 +62,7 @@ export async function GET(request: Request) {
   const whereClause = and(...conditions);
   const db = getDb();
 
-  const [items, countRows] = await Promise.all([
+  const [items, countRows, groupedCounts] = await Promise.all([
     db
       .select()
       .from(iocs)
@@ -67,11 +74,28 @@ export async function GET(request: Request) {
       .select({ count: sql<number>`count(*)::int` })
       .from(iocs)
       .where(whereClause),
+    db
+      .select({
+        iocType: iocs.iocType,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(iocs)
+      .where(eq(iocs.isActive, true))
+      .groupBy(iocs.iocType),
   ]);
+
+  const byType = Object.fromEntries(groupedCounts.map((r) => [r.iocType, r.count]));
+  const sectionCounts = {
+    ip: byType.ip ?? 0,
+    domain: byType.domain ?? 0,
+    hostname: byType.hostname ?? 0,
+    hashes: (byType.sha256 ?? 0) + (byType.sha1 ?? 0) + (byType.md5 ?? 0),
+  };
 
   return NextResponse.json({
     items,
     total: countRows[0]?.count ?? 0,
+    sectionCounts,
     page,
     pageSize: limit,
     dbConfigured: true,
@@ -107,7 +131,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid CIDR block" }, { status: 400 });
     }
     ipNet = normalizedValue;
-  } else if (parsed.data.iocType === "domain" || parsed.data.iocType === "sha256" || parsed.data.iocType === "md5") {
+  } else if (
+    parsed.data.iocType === "domain" ||
+    parsed.data.iocType === "hostname" ||
+    parsed.data.iocType === "sha256" ||
+    parsed.data.iocType === "sha1" ||
+    parsed.data.iocType === "md5"
+  ) {
     normalizedValue = normalizedValue.toLowerCase();
   }
 
@@ -123,6 +153,12 @@ export async function POST(request: Request) {
       malwareFamily: parsed.data.malwareFamily ?? null,
       confidence: parsed.data.confidence,
       tags: parsed.data.tags,
+      metadata: {
+        description: parsed.data.malwareFamily || parsed.data.threatType,
+        ...(parsed.data.iocType === "sha256" ? { sha256: normalizedValue } : {}),
+        ...(parsed.data.iocType === "sha1" ? { sha1: normalizedValue } : {}),
+        ...(parsed.data.iocType === "md5" ? { md5: normalizedValue } : {}),
+      },
       firstSeen: new Date(),
       isActive: true,
       updatedAt: new Date(),

@@ -127,3 +127,61 @@ export function isValidCidr(input: string): boolean {
   if (!Number.isInteger(prefix)) return false;
   return ver === 4 ? prefix >= 0 && prefix <= 32 : prefix >= 0 && prefix <= 128;
 }
+
+const MULTI_PART_TLDS = new Set([
+  "co.uk",
+  "org.uk",
+  "ac.uk",
+  "co.jp",
+  "com.au",
+  "com.br",
+  "com.tr",
+  "co.in",
+  "co.za",
+  "co.vu",
+  "ru.com",
+  "cn.com",
+  "gr.com",
+  "sa.com",
+  "pages.dev",
+  "blogspot.com",
+  "herokuapp.com",
+  "duckdns.org",
+  "ddns.net",
+  "no-ip.org",
+  "zapto.org",
+  "b-cdn.net",
+  "firebaseio.com",
+  "github.io",
+  "glitch.me",
+  "weebly.com",
+  "pantheonsite.io",
+]);
+
+export function classifyDomainOrHostname(rawHost: string): "domain" | "hostname" | null {
+  const host = rawHost.trim().toLowerCase().replace(/\.$/, "");
+  if (!host || net.isIP(host) !== 0) return null;
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) && !host.includes("xn--")) return null;
+  const labels = host.split(".").filter(Boolean);
+  if (labels.length < 2) return null;
+  if (labels.length === 2) return "domain";
+  const lastTwo = `${labels[labels.length - 2]}.${labels[labels.length - 1]}`;
+  if (MULTI_PART_TLDS.has(lastTwo) && labels.length === 3) {
+    if (
+      lastTwo === "duckdns.org" ||
+      lastTwo === "ddns.net" ||
+      lastTwo === "no-ip.org" ||
+      lastTwo === "zapto.org" ||
+      lastTwo === "blogspot.com" ||
+      lastTwo === "herokuapp.com" ||
+      lastTwo === "pages.dev" ||
+      lastTwo === "b-cdn.net" ||
+      lastTwo === "github.io" ||
+      lastTwo === "glitch.me"
+    ) {
+      return "hostname";
+    }
+    return "domain";
+  }
+  return "hostname";
+}

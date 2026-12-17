@@ -214,32 +214,16 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* Storage Location Transparency Card */}
+      {/* Encryption Notice */}
       <div className="rounded-xl border border-cyan-500/25 bg-[#070d1c] p-4 flex items-start gap-3">
         <Database className="h-5 w-5 text-cyan-300 shrink-0 mt-0.5" />
         <div className="text-xs text-slate-300 space-y-1">
           <div className="font-semibold text-white">
-            Where Your Account &amp; Keys Are Stored (AES-256-GCM Encrypted)
+            Encrypted Personal Key Vault (AES-256-GCM)
           </div>
           <p className="text-slate-400 leading-relaxed">
-            {data?.dbConfigured ? (
-              <>
-                Your account and encrypted API keys are stored in{" "}
-                <strong className="text-slate-200">Neon PostgreSQL</strong> (
-                <code className="font-mono text-cyan-300">users</code> &amp;{" "}
-                <code className="font-mono text-cyan-300">user_api_keys</code> tables). Keys are
-                encrypted server-side with AES-256-GCM before storage and are never sent back to
-                the browser.
-              </>
-            ) : (
-              <>
-                <strong className="text-amber-300">Local Dev Fallback Active:</strong>{" "}
-                <code className="font-mono">DATABASE_URL</code> is not set yet, so accounts and
-                AES-256-GCM encrypted keys are stored locally in{" "}
-                <code className="font-mono text-sky-300">.godseye-dev.json</code>. Once you
-                connect Neon PostgreSQL on Vercel, they store in Postgres.
-              </>
-            )}
+            Your API keys are encrypted server-side with AES-256-GCM before storage and are never
+            sent back to the browser in plaintext.
           </p>
         </div>
       </div>

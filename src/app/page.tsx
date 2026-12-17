@@ -45,20 +45,14 @@ export default function LandingPage() {
             Monitor daily critical CVEs, CISA KEV advisories, and IP threat intelligence using your own API keys.
           </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <Link
-              href="/register"
-              className="rounded-lg bg-sky-500 px-6 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
-            >
-              Create Account
-            </Link>
-            <Link
-              href="/login"
-              className="rounded-lg border border-slate-700 bg-slate-900/70 px-6 py-2.5 text-sm font-medium text-slate-200 hover:border-slate-500 hover:text-white transition-colors"
-            >
-              Log In
-            </Link>
-          </div>
+          <blockquote className="pt-4 space-y-1.5">
+            <p className="text-sm sm:text-base italic text-sky-300/90">
+              &ldquo;I see a suit of armor around the world.&rdquo;
+            </p>
+            <footer className="text-xs tracking-wide text-slate-500">
+              — Tony Stark
+            </footer>
+          </blockquote>
         </div>
       </main>
 
