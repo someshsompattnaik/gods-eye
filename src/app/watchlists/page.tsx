@@ -121,7 +121,7 @@ export default function WatchlistsPage() {
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Rule Name</label>
+            <label className="block text-xs text-slate-300 mb-1">Rule Name</label>
             <input
               required
               value={name}
@@ -133,7 +133,7 @@ export default function WatchlistsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Match Type</label>
+              <label className="block text-xs text-slate-300 mb-1">Match Type</label>
               <select
                 value={matchType}
                 onChange={(e) =>
@@ -148,7 +148,7 @@ export default function WatchlistsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Min CVSS</label>
+              <label className="block text-xs text-slate-300 mb-1">Min CVSS</label>
               <input
                 type="number"
                 step="0.1"
@@ -162,7 +162,7 @@ export default function WatchlistsPage() {
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Pattern</label>
+            <label className="block text-xs text-slate-300 mb-1">Pattern</label>
             <input
               required
               value={pattern}
@@ -207,7 +207,7 @@ export default function WatchlistsPage() {
           <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5 space-y-3">
             <h2 className="text-sm font-semibold text-white">Active Rules ({rules.length})</h2>
             {rules.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-300">
                 No watchlist rules configured yet. Add vendors or products you run (e.g. &ldquo;paloalto&rdquo;, &ldquo;nextjs&rdquo;, &ldquo;postgresql&rdquo;).
               </p>
             ) : (
@@ -219,7 +219,7 @@ export default function WatchlistsPage() {
                   >
                     <div>
                       <div className="text-sm font-medium text-white">{r.name}</div>
-                      <div className="text-xs font-mono text-slate-400">
+                      <div className="text-xs font-mono text-slate-300">
                         {r.matchType}: &ldquo;{r.pattern}&rdquo; · CVSS &ge; {r.minCvss}
                         {r.kevOnly ? " · KEV only" : ""}
                       </div>
@@ -231,7 +231,7 @@ export default function WatchlistsPage() {
                         className={`rounded px-2.5 py-1 text-xs font-medium ${
                           r.enabled
                             ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                            : "bg-slate-800 text-slate-400 border border-slate-700"
+                            : "bg-slate-800 text-slate-300 border border-slate-700"
                         }`}
                       >
                         {r.enabled ? "Enabled" : "Paused"}
@@ -239,7 +239,7 @@ export default function WatchlistsPage() {
                       <button
                         type="button"
                         onClick={() => deleteRule(r.id)}
-                        className="rounded border border-slate-800 p-1.5 text-slate-400 hover:text-rose-400"
+                        className="rounded border border-slate-800 p-1.5 text-slate-300 hover:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -256,7 +256,7 @@ export default function WatchlistsPage() {
               Triggered Watchlist Alerts ({alerts.length})
             </div>
             {alerts.length === 0 ? (
-              <p className="text-xs text-slate-500">No watchlist alerts triggered yet.</p>
+              <p className="text-xs text-slate-300">No watchlist alerts triggered yet.</p>
             ) : (
               <div className="space-y-2">
                 {alerts.map((a) => (
@@ -276,7 +276,7 @@ export default function WatchlistsPage() {
                         {a.isKev && <KevBadge />}
                         <PriorityPill score={a.priorityScore} />
                       </div>
-                      <p className="mt-1 text-xs text-slate-400 truncate">{a.description}</p>
+                      <p className="mt-1 text-xs text-slate-300 truncate">{a.description}</p>
                     </div>
                     <select
                       value={a.status}

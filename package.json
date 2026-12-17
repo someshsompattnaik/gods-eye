@@ -13,6 +13,7 @@
     "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "^1.41.1",
     "clsx": "^2.1.1",
+    "docx": "^9.17.0",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
     "lucide-react": "^1.93.0",
@@ -23,6 +24,7 @@
     "resend": "^6.47.0",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3",
+    "tldts": "^7.6.9",
     "zod": "^4.6.7"
   },
   "devDependencies": {

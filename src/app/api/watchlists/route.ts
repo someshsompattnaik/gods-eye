@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, watchlists, cveAlerts, cves, isDatabaseConfigured } from "@/db";
-import { requireApiSession } from "@/lib/security/auth-helpers";
+import { requireApiSession, requireNonGuestSession } from "@/lib/security/auth-helpers";
 
 const CreateWatchlistSchema = z.object({
   name: z.string().min(2).max(100),
@@ -23,6 +23,10 @@ const ToggleWatchlistSchema = z.object({
 export async function GET() {
   const session = await requireApiSession();
   if (!session.ok) return session.response;
+
+  if (session.isGuest) {
+    return NextResponse.json({ rules: [], alerts: [], isGuest: true, dbConfigured: isDatabaseConfigured() });
+  }
 
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ rules: [], alerts: [], dbConfigured: false });
@@ -59,7 +63,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await requireApiSession();
+  const session = await requireNonGuestSession();
   if (!session.ok) return session.response;
 
   if (!isDatabaseConfigured()) {
@@ -81,7 +85,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const session = await requireApiSession();
+  const session = await requireNonGuestSession();
   if (!session.ok) return session.response;
 
   if (!isDatabaseConfigured()) {
@@ -116,7 +120,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const session = await requireApiSession();
+  const session = await requireNonGuestSession();
   if (!session.ok) return session.response;
 
   if (!isDatabaseConfigured()) {

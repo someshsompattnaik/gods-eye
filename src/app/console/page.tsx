@@ -19,7 +19,8 @@ import { formatRelativeDate } from "@/lib/utils";
 
 interface DashboardData {
   dbConfigured: boolean;
-  user?: { name: string; email: string };
+  isGuest?: boolean;
+  user?: { name: string; email: string; role?: string };
   services: Record<string, boolean>;
   quotas: Array<{
     provider: string;
@@ -47,6 +48,8 @@ interface DashboardData {
     epssScore: number | null;
     priorityScore: number;
     description: string;
+    vendors?: string[];
+    products?: string[];
     publishedAt: string;
   }>;
   recentIps: Array<{
@@ -63,6 +66,14 @@ interface DashboardData {
     startedAt: string;
     errorSummary: string | null;
   }>;
+}
+
+function summarizeCveTitle(description: string): string {
+  const clean = description.replace(/\s+/g, " ").trim();
+  if (!clean) return "No summary available.";
+  const firstSentence = clean.split(/(?<=[.!?])\s+/)[0] ?? clean;
+  if (firstSentence.length <= 96) return firstSentence;
+  return `${firstSentence.slice(0, 93).trimEnd()}...`;
 }
 
 export default function ConsoleBriefingPage() {
@@ -104,8 +115,12 @@ export default function ConsoleBriefingPage() {
       } else {
         setToast(
           kind === "cves"
-            ? `CVE sync done: ${json.result.upserted} upserted, ${json.result.alertsCreated} new alerts.`
-            : `Threat feed sync done: ${json.result.upserted} IOCs upserted.`
+            ? `CVE sync done: ${json.result.upserted.toLocaleString()} of ${(
+                json.result.totalAvailable ?? json.result.fetched
+              ).toLocaleString()} NVD CVEs upserted (${json.result.alertsCreated} new alerts)${
+                json.result.truncated ? " — run again to fetch remaining pages" : "."
+              }`
+            : `Threat feed sync done: ${json.result.upserted.toLocaleString()} IOCs upserted.`
         );
         await load();
       }
@@ -123,6 +138,7 @@ export default function ConsoleBriefingPage() {
 
   const missingCoreKeys =
     data &&
+    !data.isGuest &&
     (!data.services.nvdKey ||
       !data.services.abuseIpDbKey ||
       !data.services.abuseChKey ||
@@ -140,7 +156,8 @@ export default function ConsoleBriefingPage() {
         <>
           <button
             type="button"
-            disabled={syncing !== null || !data?.dbConfigured}
+            disabled={syncing !== null || !data?.dbConfigured || Boolean(data?.isGuest)}
+            title={data?.isGuest ? "Disabled in Guest Demo mode" : "Sync latest NVD CVEs"}
             onClick={() => triggerSync("cves")}
             className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/25 disabled:opacity-50"
           >
@@ -149,7 +166,8 @@ export default function ConsoleBriefingPage() {
           </button>
           <button
             type="button"
-            disabled={syncing !== null || !data?.dbConfigured}
+            disabled={syncing !== null || !data?.dbConfigured || Boolean(data?.isGuest)}
+            title={data?.isGuest ? "Disabled in Guest Demo mode" : "Sync Threat Feeds"}
             onClick={() => triggerSync("feeds")}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
           >
@@ -206,13 +224,13 @@ export default function ConsoleBriefingPage() {
         className="flex flex-col sm:flex-row gap-3 rounded-xl border border-slate-800 bg-[#070d1c] p-4"
       >
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
           <input
             type="text"
             value={quickIp}
             onChange={(e) => setQuickIp(e.target.value)}
             placeholder="Quick IP triage (e.g. 185.220.101.1 or 8.8.8.8) — uses your Settings API keys"
-            className="w-full rounded-lg border border-slate-700 bg-[#040814] pl-9 pr-4 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-mono"
+            className="w-full rounded-lg border border-slate-700 bg-[#040814] pl-9 pr-4 py-2 text-sm text-white placeholder-slate-400 focus:border-cyan-500 focus:outline-none font-mono"
           />
         </div>
         <button
@@ -238,7 +256,7 @@ export default function ConsoleBriefingPage() {
             key={kpi.label}
             className="rounded-xl border border-slate-800/90 bg-[#070d1c] p-4"
           >
-            <div className="text-[11px] uppercase tracking-wider text-slate-400">
+            <div className="text-[11px] uppercase tracking-wider text-slate-300">
               {kpi.label}
             </div>
             <div className={`mt-1.5 text-2xl font-bold font-mono ${kpi.tone}`}>
@@ -264,45 +282,65 @@ export default function ConsoleBriefingPage() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/70 text-slate-400 uppercase tracking-wider text-[11px]">
+              <thead className="bg-slate-900/70 text-slate-300 uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th className="px-4 py-2.5">CVE ID</th>
-                  <th className="px-4 py-2.5">Priority</th>
-                  <th className="px-4 py-2.5">Severity / KEV</th>
-                  <th className="px-4 py-2.5">CVSS / EPSS</th>
-                  <th className="px-4 py-2.5">Published</th>
+                  <th className="px-3 py-2.5">CVE ID</th>
+                  <th className="px-3 py-2.5">Vendor / Product &amp; Summary</th>
+                  <th className="px-3 py-2.5">Priority</th>
+                  <th className="px-3 py-2.5">Severity / KEV</th>
+                  <th className="px-3 py-2.5">CVSS / EPSS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
                 {(data?.topCves ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-300">
                       No CVEs synced yet. Add your NVD key in Settings and click &ldquo;Sync CVEs&rdquo; once Neon is connected.
                     </td>
                   </tr>
                 ) : (
                   data!.topCves.map((c) => {
                     const cvss = c.cvssV4Score ?? c.cvssV3Score;
+                    const vendorProduct =
+                      [...(c.vendors ?? []).slice(0, 2), ...(c.products ?? []).slice(0, 2)]
+                        .filter(Boolean)
+                        .join(" · ") || "Vendor metadata pending";
                     return (
                       <tr key={c.cveId} className="hover:bg-slate-800/40">
-                        <td className="px-4 py-3 font-mono font-semibold text-cyan-300">
-                          <Link href={`/cves?q=${encodeURIComponent(c.cveId)}`} className="hover:underline">
+                        <td className="px-3 py-2.5 whitespace-nowrap align-top">
+                          <Link
+                            href={`/cves?q=${encodeURIComponent(c.cveId)}`}
+                            className="font-mono font-semibold text-cyan-300 hover:underline"
+                          >
                             {c.cveId}
                           </Link>
+                          <div className="mt-0.5 text-[11px] text-slate-300">
+                            {formatRelativeDate(c.publishedAt)}
+                          </div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-2.5 min-w-[160px] max-w-[230px] align-top">
+                          <div className="font-mono text-[11px] font-medium text-sky-200 truncate">
+                            {vendorProduct}
+                          </div>
+                          <div
+                            title={c.description}
+                            className="mt-0.5 text-[11px] text-slate-300 line-clamp-2"
+                          >
+                            {summarizeCveTitle(c.description)}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 align-top">
                           <PriorityPill score={c.priorityScore} />
                         </td>
-                        <td className="px-4 py-3 space-x-1.5">
-                          <SeverityBadge severity={c.severity} />
-                          {c.isKev && <KevBadge ransomware={c.kevRansomware} />}
+                        <td className="px-3 py-2.5 align-top">
+                          <div className="flex flex-wrap gap-1">
+                            <SeverityBadge severity={c.severity} />
+                            {c.isKev && <KevBadge ransomware={c.kevRansomware} />}
+                          </div>
                         </td>
-                        <td className="px-4 py-3 font-mono text-slate-300">
+                        <td className="px-3 py-2.5 font-mono text-slate-200 whitespace-nowrap align-top">
                           {cvss !== null ? cvss.toFixed(1) : "—"} ·{" "}
                           {c.epssScore !== null ? `${(c.epssScore * 100).toFixed(1)}%` : "—"}
-                        </td>
-                        <td className="px-4 py-3 text-slate-400">
-                          {formatRelativeDate(c.publishedAt)}
                         </td>
                       </tr>
                     );
@@ -327,8 +365,8 @@ export default function ConsoleBriefingPage() {
                 return (
                   <div key={q.provider}>
                     <div className="flex justify-between text-xs mb-1">
-                      <span className="text-slate-300">{q.label}</span>
-                      <span className="font-mono text-slate-400">
+                      <span className="text-slate-200">{q.label}</span>
+                      <span className="font-mono text-slate-300">
                         {q.used}/{q.limit} ({q.window})
                       </span>
                     </div>
@@ -354,7 +392,7 @@ export default function ConsoleBriefingPage() {
               </Link>
             </div>
             {(data?.recentIps ?? []).length === 0 ? (
-              <p className="text-xs text-slate-500">No IP lookups recorded yet.</p>
+              <p className="text-xs text-slate-300">No IP lookups recorded yet.</p>
             ) : (
               <div className="space-y-2">
                 {data!.recentIps.map((item) => (
@@ -367,7 +405,7 @@ export default function ConsoleBriefingPage() {
                       <div className="font-mono text-xs font-semibold text-slate-100">
                         {item.ip}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-slate-300">
                         {formatRelativeDate(item.updatedAt)}
                       </div>
                     </div>

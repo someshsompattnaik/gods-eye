@@ -56,6 +56,12 @@ interface TriageReport {
   riskScore: number;
   verdict: string;
   reasons: string[];
+  scoreBreakdown?: Array<{
+    source: string;
+    label: string;
+    points: number;
+    detail: string;
+  }>;
   geo: {
     network: string | null;
     asn: string | null;
@@ -155,10 +161,17 @@ interface TriageReport {
     id: string;
     iocType: string;
     value: string;
+    rawValue?: string | null;
+    port?: number | null;
     source: string;
     threatType: string;
     malwareFamily: string | null;
     confidence: number;
+    tags?: string[];
+    firstSeen?: string | null;
+    lastSeen?: string | null;
+    referenceUrl?: string | null;
+    matchReason?: string;
   }>;
   matchedCves: Array<{
     cveId: string;
@@ -188,7 +201,7 @@ function PropRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-slate-800/60 py-1.5 last:border-b-0 text-xs">
-      <span className="text-slate-400 shrink-0">{label}</span>
+      <span className="text-slate-300 shrink-0">{label}</span>
       <span
         className={`text-right text-slate-100 break-words ${
           mono ? "font-mono" : ""
@@ -321,7 +334,7 @@ function TriageContent() {
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
                   mode === "single"
                     ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-                    : "text-slate-400 hover:text-white border border-slate-800"
+                    : "text-slate-300 hover:text-white border border-slate-800"
                 }`}
               >
                 Single IP Lookup
@@ -332,7 +345,7 @@ function TriageContent() {
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
                   mode === "bulk"
                     ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-                    : "text-slate-400 hover:text-white border border-slate-800"
+                    : "text-slate-300 hover:text-white border border-slate-800"
                 }`}
               >
                 Bulk Log Extraction (up to 25 IPs)
@@ -342,13 +355,13 @@ function TriageContent() {
             {mode === "single" ? (
               <form onSubmit={onSubmitSingle} className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
                   <input
                     type="text"
                     value={ipInput}
                     onChange={(e) => setIpInput(e.target.value)}
                     placeholder="Enter IPv4 or IPv6 (e.g. 8.8.8.8 or 185.220.101.1)"
-                    className="w-full rounded-lg border border-slate-700 bg-[#04070f] pl-9 pr-4 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-700 bg-[#04070f] pl-9 pr-4 py-2.5 text-sm font-mono text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
                   />
                 </div>
                 <button
@@ -366,7 +379,7 @@ function TriageContent() {
                   value={bulkText}
                   onChange={(e) => setBulkText(e.target.value)}
                   placeholder="Paste firewall logs, nginx access lines, or newline-separated IPs. Tier-1 enrichment runs in parallel."
-                  className="w-full rounded-lg border border-slate-700 bg-[#04070f] p-3 text-xs font-mono text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070f] p-3 text-xs font-mono text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -399,20 +412,54 @@ function TriageContent() {
                       Risk: {report.riskScore}/100
                     </span>
                     {report.fromCache && (
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-slate-300">
                         Cached ({formatRelativeDate(report.updatedAt)})
                       </span>
                     )}
                   </div>
                   <ul className="space-y-1 text-xs text-slate-300">
                     {report.reasons.length === 0 ? (
-                      <li className="text-slate-400">
+                      <li className="text-slate-300">
                         No malicious indicators observed across Tier-1 sources.
                       </li>
                     ) : (
                       report.reasons.map((r, i) => <li key={i}>• {r}</li>)
                     )}
                   </ul>
+
+                  {report.scoreBreakdown && report.scoreBreakdown.length > 0 && (
+                    <div className="mt-3 rounded-lg border border-slate-800/90 bg-[#04070f] p-3 space-y-1.5">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                        Risk Score Breakdown (Total: {report.riskScore}/100)
+                      </div>
+                      <div className="space-y-1">
+                        {report.scoreBreakdown.map((item, idx) => (
+                          <div
+                            key={`${item.source}-${idx}`}
+                            className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`inline-block w-12 text-center rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                                  item.points > 0
+                                    ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                                    : item.points < 0
+                                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                    : "bg-slate-800 text-slate-300 border border-slate-700"
+                                }`}
+                              >
+                                {item.points > 0 ? `+${item.points}` : item.points}
+                              </span>
+                              <span className="font-medium text-slate-200">{item.label}</span>
+                            </div>
+                            <span className="text-[11px] text-slate-300 font-mono">
+                              {item.detail}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {!report.isPrivateOrReserved && (
@@ -534,7 +581,7 @@ function TriageContent() {
                       AbuseIPDB &amp; Threat Pulses
                     </div>
                     {!report.abuseIpDb?.configured ? (
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-300">
                         Add your AbuseIPDB key in Settings to view abuse reports.
                       </p>
                     ) : !report.abuseIpDb.available ? (
@@ -594,7 +641,7 @@ function TriageContent() {
                       Exposed Services, CPEs &amp; CVEs (InternetDB)
                     </div>
                     <div className="space-y-1.5">
-                      <div className="text-[11px] text-slate-400">Open Ports</div>
+                      <div className="text-[11px] text-slate-300">Open Ports</div>
                       {report.internetDb?.ports.length ? (
                         <div className="flex flex-wrap gap-1.5">
                           {report.internetDb.ports.map((p) => (
@@ -608,7 +655,7 @@ function TriageContent() {
                           ))}
                         </div>
                       ) : (
-                        <div className="text-xs text-slate-500">No open ports observed</div>
+                        <div className="text-xs text-slate-300">No open ports observed</div>
                       )}
                     </div>
 
@@ -635,7 +682,7 @@ function TriageContent() {
 
                     {report.internetDb?.cpes && report.internetDb.cpes.length > 0 && (
                       <div className="space-y-1">
-                        <div className="text-[11px] text-slate-400">Detected Software (CPE)</div>
+                        <div className="text-[11px] text-slate-300">Detected Software (CPE)</div>
                         <div className="max-h-24 overflow-y-auto rounded border border-slate-800 bg-[#04070f] p-2 font-mono text-[10px] text-slate-300 space-y-0.5">
                           {report.internetDb.cpes.map((c) => (
                             <div key={c} className="truncate">{c}</div>
@@ -646,7 +693,7 @@ function TriageContent() {
 
                     {report.matchedCves.length > 0 && (
                       <div className="space-y-1.5 pt-1">
-                        <div className="text-[11px] font-semibold text-slate-400">
+                        <div className="text-[11px] font-semibold text-slate-300">
                           Exposed CVEs (Linked to KEV/CVE DB)
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -674,17 +721,66 @@ function TriageContent() {
                     </div>
 
                     <div className="text-xs">
-                      <span className="text-slate-400">Local Threat Feed Matches: </span>
+                      <span className="text-slate-300">Local Threat Feed Matches: </span>
                       {report.matchedIocs.length === 0 ? (
                         <span className="text-slate-300">None</span>
                       ) : (
-                        <div className="mt-1.5 grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-3">
                           {report.matchedIocs.map((m) => (
                             <div
                               key={m.id}
-                              className="rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 font-mono text-[11px] text-rose-200"
+                              className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 space-y-1.5 text-xs"
                             >
-                              [{m.source}] {m.threatType} {m.malwareFamily ? `(${m.malwareFamily})` : ""} · {m.confidence}%
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-mono font-semibold text-rose-200">
+                                  [{m.source}] {m.malwareFamily || m.threatType}
+                                </span>
+                                <span className="rounded bg-rose-500/20 px-2 py-0.5 font-mono text-[11px] text-rose-200">
+                                  Confidence: {m.confidence}%
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-200">
+                                <span className="text-slate-300">Why matched: </span>
+                                <span className="font-mono">
+                                  {m.matchReason || `${m.iocType.toUpperCase()} match (${m.value})`}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-300 font-mono">
+                                <span>Type: {m.threatType}</span>
+                                {m.rawValue && <span>Feed Indicator: {m.rawValue}</span>}
+                                {m.firstSeen && (
+                                  <span title={m.firstSeen}>
+                                    First seen: {formatRelativeDate(m.firstSeen)} ({m.firstSeen.slice(0, 10)})
+                                  </span>
+                                )}
+                                {m.lastSeen && (
+                                  <span title={m.lastSeen}>
+                                    Last seen: {formatRelativeDate(m.lastSeen)}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                <div className="flex flex-wrap gap-1">
+                                  {(m.tags ?? []).slice(0, 5).map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="rounded bg-slate-900/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-300"
+                                    >
+                                      #{tag}
+                                    </span>
+                                  ))}
+                                </div>
+                                {m.referenceUrl && (
+                                  <a
+                                    href={m.referenceUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="font-mono text-[11px] text-sky-300 hover:underline"
+                                  >
+                                    Feed Reference →
+                                  </a>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -732,11 +828,11 @@ function TriageContent() {
                               )}
                             </>
                           ) : (
-                            <p className="text-xs text-slate-400">{report.virusTotal.error}</p>
+                            <p className="text-xs text-slate-300">{report.virusTotal.error}</p>
                           )}
                         </div>
                       ) : (
-                        <div className="rounded-lg border border-dashed border-slate-800 bg-[#04070f]/50 p-3.5 text-xs text-slate-500">
+                        <div className="rounded-lg border border-dashed border-slate-800 bg-[#04070f]/50 p-3.5 text-xs text-slate-300">
                           Click <strong className="text-slate-300">Deep Check (VT + GreyNoise)</strong> above to fetch VirusTotal engine verdicts, community votes, JARM fingerprint, and HTTPS certificate metadata.
                         </div>
                       )}
@@ -763,11 +859,11 @@ function TriageContent() {
                               <PropRow label="Last Seen" value={report.greyNoise.lastSeen} mono />
                             </>
                           ) : (
-                            <p className="text-xs text-slate-400">{report.greyNoise.error}</p>
+                            <p className="text-xs text-slate-300">{report.greyNoise.error}</p>
                           )}
                         </div>
                       ) : (
-                        <div className="rounded-lg border border-dashed border-slate-800 bg-[#04070f]/50 p-3.5 text-xs text-slate-500">
+                        <div className="rounded-lg border border-dashed border-slate-800 bg-[#04070f]/50 p-3.5 text-xs text-slate-300">
                           GreyNoise Community checks whether this IP is internet scanner noise or a benign provider (RIOT) — 50 lookups/week limit.
                         </div>
                       )}
@@ -786,7 +882,7 @@ function TriageContent() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900/70 text-slate-400 uppercase text-[11px]">
+                  <thead className="bg-slate-900/70 text-slate-300 uppercase text-[11px]">
                     <tr>
                       <th className="px-4 py-2.5">IP</th>
                       <th className="px-4 py-2.5">Verdict</th>
@@ -818,7 +914,7 @@ function TriageContent() {
                         <td className="px-4 py-2.5 font-mono">
                           {r.abuseIpDb?.available ? `${r.abuseIpDb.abuseConfidenceScore}%` : "—"}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-400">
+                        <td className="px-4 py-2.5 font-mono text-slate-300">
                           {r.internetDb?.ports.slice(0, 6).join(", ") || "—"}
                         </td>
                       </tr>
@@ -832,11 +928,11 @@ function TriageContent() {
 
         {/* History Sidebar */}
         <div className="rounded-xl border border-slate-800 bg-[#080e1c] p-4 space-y-3 h-fit">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
             Recent Lookups
           </h2>
           {history.length === 0 ? (
-            <p className="text-xs text-slate-500">No history yet.</p>
+            <p className="text-xs text-slate-300">No history yet.</p>
           ) : (
             <div className="space-y-2">
               {history.map((h) => (
@@ -851,7 +947,7 @@ function TriageContent() {
                 >
                   <div>
                     <div className="font-mono text-xs text-slate-100">{h.ip}</div>
-                    <div className="text-[10px] text-slate-500">
+                    <div className="text-[10px] text-slate-300">
                       {formatRelativeDate(h.updatedAt)}
                     </div>
                   </div>
@@ -868,7 +964,7 @@ function TriageContent() {
 
 export default function TriagePage() {
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-slate-400">Loading IP Triage...</div>}>
+    <Suspense fallback={<div className="p-8 text-sm text-slate-300">Loading IP Triage...</div>}>
       <TriageContent />
     </Suspense>
   );

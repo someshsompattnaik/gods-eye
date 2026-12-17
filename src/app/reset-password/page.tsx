@@ -57,7 +57,7 @@ function ResetForm() {
           <Eye className="h-6 w-6 text-sky-400" />
           <div>
             <h1 className="text-lg font-bold text-white">Choose New Password</h1>
-            <p className="text-xs text-slate-400">GOD&apos;S Eye</p>
+            <p className="text-xs text-slate-300">GOD&apos;S Eye</p>
           </div>
         </div>
 
@@ -119,7 +119,7 @@ function ResetForm() {
         </div>
       </div>
 
-      <p className="text-center text-xs text-slate-500">
+      <p className="text-center text-xs text-slate-300">
         Made With Love By Somesh Som Pattnaik
       </p>
     </div>
@@ -129,7 +129,7 @@ function ResetForm() {
 export default function ResetPasswordPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#04070f] p-4">
-      <Suspense fallback={<div className="text-sm text-slate-400">Loading...</div>}>
+      <Suspense fallback={<div className="text-sm text-slate-300">Loading...</div>}>
         <ResetForm />
       </Suspense>
     </div>

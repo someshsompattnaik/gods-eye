@@ -5,6 +5,7 @@ import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Eye, Lock } from "lucide-react";
+import { TryDemoButton } from "@/components/TryDemoButton";
 
 function LoginForm() {
   const router = useRouter();
@@ -42,7 +43,7 @@ function LoginForm() {
       <div className="rounded-2xl border border-slate-800 bg-[#080e1c] p-8 shadow-2xl">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white mb-5"
+          className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white mb-5"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back
@@ -52,7 +53,7 @@ function LoginForm() {
           <Eye className="h-6 w-6 text-sky-400" />
           <div>
             <h1 className="text-lg font-bold text-white">GOD&apos;S Eye</h1>
-            <p className="text-xs text-slate-400">Log in to your account</p>
+            <p className="text-xs text-slate-300">Log in to your account</p>
           </div>
         </div>
 
@@ -67,7 +68,7 @@ function LoginForm() {
               onChange={(e) => setEmail(e.target.value)}
               required
               placeholder="you@example.com"
-              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
             />
           </div>
 
@@ -89,7 +90,7 @@ function LoginForm() {
               onChange={(e) => setPassword(e.target.value)}
               required
               placeholder="Enter password"
-              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
             />
           </div>
 
@@ -109,7 +110,14 @@ function LoginForm() {
           </button>
         </form>
 
-        <div className="mt-5 border-t border-slate-800 pt-4 flex items-center justify-between text-xs text-slate-400">
+        <div className="mt-4">
+          <TryDemoButton
+            label="Try Demo as Guest (Read-Only)"
+            className="w-full py-2 text-xs"
+          />
+        </div>
+
+        <div className="mt-4 border-t border-slate-800 pt-4 flex items-center justify-between text-xs text-slate-300">
           <span>Don&apos;t have an account?</span>
           <Link href="/register" className="text-sky-400 font-semibold hover:underline">
             Create Account
@@ -117,7 +125,7 @@ function LoginForm() {
         </div>
       </div>
 
-      <p className="text-center text-xs text-slate-500">
+      <p className="text-center text-xs text-slate-300">
         Made With Love By Somesh Som Pattnaik
       </p>
     </div>
@@ -127,7 +135,7 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#04070f] p-4">
-      <Suspense fallback={<div className="text-sm text-slate-400">Loading...</div>}>
+      <Suspense fallback={<div className="text-sm text-slate-300">Loading...</div>}>
         <LoginForm />
       </Suspense>
     </div>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireApiSession } from "@/lib/security/auth-helpers";
+import { requireApiSession, requireNonGuestSession } from "@/lib/security/auth-helpers";
 import {
   API_PROVIDERS,
   deleteUserApiKey,
@@ -18,12 +18,26 @@ export async function GET() {
   const session = await requireApiSession();
   if (!session.ok) return session.response;
 
+  if (session.isGuest) {
+    return NextResponse.json({
+      ok: true,
+      isGuest: true,
+      keys: API_PROVIDERS.map((provider) => ({
+        provider,
+        configured: false,
+        source: "none" as const,
+        hint: null,
+        updatedAt: null,
+      })),
+    });
+  }
+
   const keys = await listUserApiKeySummaries(session.userId);
   return NextResponse.json({ ok: true, keys });
 }
 
 export async function POST(request: Request) {
-  const session = await requireApiSession();
+  const session = await requireNonGuestSession();
   if (!session.ok) return session.response;
 
   try {
@@ -51,7 +65,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const session = await requireApiSession();
+  const session = await requireNonGuestSession();
   if (!session.ok) return session.response;
 
   const url = new URL(request.url);

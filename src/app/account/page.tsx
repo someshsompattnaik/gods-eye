@@ -183,7 +183,7 @@ export default function AccountPage() {
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Username / Name</label>
+            <label className="block text-xs text-slate-300 mb-1">Username / Name</label>
             <input
               type="text"
               required
@@ -195,7 +195,7 @@ export default function AccountPage() {
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Email Address</label>
+            <label className="block text-xs text-slate-300 mb-1">Email Address</label>
             <input
               type="email"
               required
@@ -206,7 +206,7 @@ export default function AccountPage() {
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">
+            <label className="block text-xs text-slate-300 mb-1">
               Contact (Phone / Handle / Telegram)
             </label>
             <input
@@ -214,7 +214,7 @@ export default function AccountPage() {
               value={contact}
               onChange={(e) => setContact(e.target.value)}
               placeholder="+91 ... or @handle"
-              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
             />
           </div>
 
@@ -240,7 +240,7 @@ export default function AccountPage() {
             </div>
 
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Current Password</label>
+              <label className="block text-xs text-slate-300 mb-1">Current Password</label>
               <input
                 type="password"
                 required
@@ -252,7 +252,7 @@ export default function AccountPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">New Password</label>
+                <label className="block text-xs text-slate-300 mb-1">New Password</label>
                 <input
                   type="password"
                   required
@@ -263,7 +263,7 @@ export default function AccountPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Confirm New</label>
+                <label className="block text-xs text-slate-300 mb-1">Confirm New</label>
                 <input
                   type="password"
                   required
@@ -324,7 +324,7 @@ export default function AccountPage() {
                       <CheckCircle2 className="h-3 w-3" /> {k.hint}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-slate-500">
+                    <span className="inline-flex items-center gap-1 text-slate-300">
                       <XCircle className="h-3 w-3" /> Not set
                     </span>
                   )}

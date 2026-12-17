@@ -1,31 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { Download, FileSpreadsheet, Plus, RefreshCw, Search } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
-import { formatRelativeDate } from "@/lib/utils";
+import { CopyButton } from "@/components/CopyButton";
+import { IocDetailDrawer, type DrawerIocItem } from "@/components/IocDetailDrawer";
+import { defangIndicator, formatRelativeDate, resolveHashPresentation } from "@/lib/utils";
 
-interface IocRow {
+interface IocRow extends DrawerIocItem {
   id: string;
-  iocType: string;
-  value: string;
-  port: number | null;
-  source: string;
-  threatType: string;
-  malwareFamily: string | null;
-  confidence: number;
-  tags: string[];
-  metadata?: {
-    md5?: string | null;
-    sha1?: string | null;
-    sha256?: string | null;
-    fileName?: string | null;
-    description?: string | null;
-  };
-  firstSeen: string;
 }
 
 export default function ThreatIntelPage() {
+  const { data: session } = useSession();
+  const isGuest =
+    (session?.user as { role?: string } | undefined)?.role === "guest" ||
+    session?.user?.id === "guest-demo";
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
   const [source, setSource] = useState("all");
@@ -36,12 +27,16 @@ export default function ThreatIntelPage() {
     domain: 0,
     hostname: 0,
     hashes: 0,
+    url: 0,
+    cidr: 0,
+    totalActive: 0,
   });
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [defang, setDefang] = useState(true);
+  const [selectedRow, setSelectedRow] = useState<IocRow | null>(null);
 
   const [newType, setNewType] = useState<
     "ip" | "cidr" | "domain" | "hostname" | "url" | "sha256" | "md5"
@@ -132,7 +127,8 @@ export default function ThreatIntelPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={syncing}
+            disabled={syncing || isGuest}
+            title={isGuest ? "Disabled in Guest Demo mode" : "Sync threat feeds"}
             onClick={syncFeedsNow}
             className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-50"
           >
@@ -162,8 +158,8 @@ export default function ThreatIntelPage() {
             <h2 className="text-sm font-semibold text-white">
               Excel IOC Export (Up to 500 Entries per Section)
             </h2>
-            <p className="text-xs text-slate-400">
-              Download each category individually or all 4 tabs in one `.xlsx` workbook matching your SOC schema.
+            <p className="text-xs text-slate-300">
+              Download up to 500 entries per core SOC category (IPv4, Domains, Hostnames, Hashes). Malicious URLs &amp; CIDR netblocks are tracked in the table below.
             </p>
           </div>
           <label className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#04070f] px-3 py-1.5 text-xs text-slate-200 cursor-pointer">
@@ -173,8 +169,39 @@ export default function ThreatIntelPage() {
               onChange={(e) => setDefang(e.target.checked)}
               className="accent-sky-500"
             />
-            Defang Indicators (`195[.]178[.]110[.]218`)
+            Defang Indicators in Table &amp; Exports (`195[.]178[.]110[.]218`)
           </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+          <span className="text-slate-300">
+            Active IOC Inventory ({sectionCounts.totalActive.toLocaleString()} total):
+          </span>
+          {[
+            { label: "All", key: "all", count: sectionCounts.totalActive },
+            { label: "IPv4", key: "ip", count: sectionCounts.ip },
+            { label: "Domains", key: "domain", count: sectionCounts.domain },
+            { label: "Hostnames", key: "hostname", count: sectionCounts.hostname },
+            { label: "Hashes", key: "hashes", count: sectionCounts.hashes },
+            { label: "URLs", key: "url", count: sectionCounts.url },
+            { label: "CIDRs", key: "cidr", count: sectionCounts.cidr },
+          ].map((pill) => (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={() => {
+                setPage(1);
+                setType(pill.key);
+              }}
+              className={`rounded-md border px-2 py-0.5 font-mono transition-colors ${
+                type === pill.key
+                  ? "border-sky-500/60 bg-sky-500/20 text-sky-300"
+                  : "border-slate-800 bg-[#04070f] text-slate-300 hover:border-slate-700"
+              }`}
+            >
+              {pill.label}: {pill.count.toLocaleString()}
+            </button>
+          ))}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -222,7 +249,7 @@ export default function ThreatIntelPage() {
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-white">{card.title}</div>
-                <div className="text-[11px] text-slate-400 truncate">{card.sub}</div>
+                <div className="text-[11px] text-slate-300 truncate">{card.sub}</div>
                 <div className="mt-1 font-mono text-[11px] text-slate-300">
                   {Math.min(500, card.count)} / 500 ready ({card.count.toLocaleString()} stored)
                 </div>
@@ -274,7 +301,8 @@ export default function ThreatIntelPage() {
         />
         <button
           type="submit"
-          disabled={adding}
+          disabled={adding || isGuest}
+          title={isGuest ? "Disabled in Guest Demo mode" : "Save IOC"}
           className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
         >
           {adding ? "Saving..." : "Save IOC"}
@@ -284,7 +312,7 @@ export default function ThreatIntelPage() {
       {/* Search & Filter */}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-800 bg-[#080e1c] p-4">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
           <input
             value={q}
             onChange={(e) => {
@@ -335,9 +363,10 @@ export default function ThreatIntelPage() {
 
       {/* IOC Table */}
       <div className="rounded-xl border border-slate-800 bg-[#080e1c] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3 text-xs text-slate-400">
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3 text-xs text-slate-300">
           <span>
             Active IOCs matching filter: <strong className="text-white">{total.toLocaleString()}</strong>
+            <span className="ml-2 text-slate-300/90">(Click any row for details)</span>
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -361,7 +390,7 @@ export default function ThreatIntelPage() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/70 text-slate-400 uppercase text-[11px]">
+            <thead className="bg-slate-900/70 text-slate-300 uppercase text-[11px]">
               <tr>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Indicator</th>
@@ -374,42 +403,75 @@ export default function ThreatIntelPage() {
             <tbody className="divide-y divide-slate-800/80">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-300">
                     Loading Threat Intel...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-300">
                     No active IOCs stored yet. Click &ldquo;Sync Feeds Now&rdquo; above to pull 500+ IPv4, Domain, Hostname &amp; Hash IOCs.
                   </td>
                 </tr>
               ) : (
-                items.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-800/40">
-                    <td className="px-4 py-2.5 font-mono uppercase text-slate-400">
-                      {row.iocType}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-sky-300 max-w-[320px] truncate">
-                      {row.value}
-                      {row.port ? `:${row.port}` : ""}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-200 max-w-[260px] truncate">
-                      {row.metadata?.description || row.malwareFamily || row.threatType}
-                      {row.metadata?.fileName ? ` · ${row.metadata.fileName}` : ""}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-slate-300">{row.source}</td>
-                    <td className="px-4 py-2.5 font-mono text-slate-200">{row.confidence}%</td>
-                    <td className="px-4 py-2.5 text-slate-400">
-                      {formatRelativeDate(row.firstSeen)}
-                    </td>
-                  </tr>
-                ))
+                items.map((row) => {
+                  const isHash =
+                    row.iocType === "sha256" || row.iocType === "sha1" || row.iocType === "md5";
+                  const fullIndicator = `${row.value}${row.port ? `:${row.port}` : ""}`;
+                  const displayIndicator =
+                    defang && !isHash ? defangIndicator(fullIndicator) : fullIndicator;
+                  const hashPres = isHash
+                    ? resolveHashPresentation({
+                        malwareFamily: row.malwareFamily,
+                        threatType: row.threatType,
+                        metadata: row.metadata,
+                      })
+                    : null;
+                  return (
+                    <tr
+                      key={row.id}
+                      onClick={() => setSelectedRow(row)}
+                      className="cursor-pointer hover:bg-slate-800/50 transition-colors"
+                    >
+                      <td className="px-4 py-2.5 font-mono uppercase text-slate-300">
+                        {row.iocType}
+                      </td>
+                      <td
+                        title={displayIndicator}
+                        className="px-4 py-2.5 font-mono text-sky-300 max-w-[340px]"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="truncate">{displayIndicator}</span>
+                          <CopyButton value={displayIndicator} title="Copy indicator" />
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-100 max-w-[260px] truncate">
+                        {hashPres
+                          ? `${hashPres.malwareLabel}${
+                              hashPres.fileType !== "—" ? ` [${hashPres.fileType}]` : ""
+                            }`
+                          : row.metadata?.description || row.malwareFamily || row.threatType}
+                        {row.metadata?.fileName ? ` · ${row.metadata.fileName}` : ""}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-slate-200">{row.source}</td>
+                      <td className="px-4 py-2.5 font-mono text-slate-100">{row.confidence}%</td>
+                      <td className="px-4 py-2.5 text-slate-300">
+                        {formatRelativeDate(row.firstSeen)}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
+
+      <IocDetailDrawer
+        item={selectedRow}
+        defang={defang}
+        onClose={() => setSelectedRow(null)}
+      />
     </SocShell>
   );
 }

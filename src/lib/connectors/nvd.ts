@@ -157,18 +157,28 @@ export function normalizeNvdCve(raw: Record<string, unknown>): NormalizedNvdCve 
   };
 }
 
-export async function fetchNvdModifiedCves(options: {
+export interface NvdPagedFetchResult {
+  items: NormalizedNvdCve[];
+  totalResults: number;
+  pagesFetched: number;
+  nextStartIndex: number;
+  truncated: boolean;
+}
+
+export async function fetchNvdModifiedCvesPaged(options: {
   startDate: Date;
   endDate: Date;
+  startIndex?: number;
   maxPages?: number;
   apiKey?: string | null;
-}): Promise<NormalizedNvdCve[]> {
+}): Promise<NvdPagedFetchResult> {
   const apiKey = options.apiKey?.trim() || process.env.NVD_API_KEY?.trim();
-  const maxPages = options.maxPages ?? 5;
-  const resultsPerPage = 500;
+  const maxPages = options.maxPages ?? (apiKey ? 10 : 3);
+  // NVD API v2.0 supports up to 2,000 vulnerabilities per page
+  const resultsPerPage = 2000;
   const collected: NormalizedNvdCve[] = [];
 
-  let startIndex = 0;
+  let startIndex = Math.max(0, options.startIndex ?? 0);
   let totalResults = Infinity;
   let page = 0;
 
@@ -190,7 +200,7 @@ export async function fetchNvdModifiedCves(options: {
     await incrementQuota("nvd");
     const res = await fetch(`${NVD_API_URL}?${params.toString()}`, {
       headers,
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(25_000),
     });
 
     if (!res.ok) {
@@ -208,7 +218,8 @@ export async function fetchNvdModifiedCves(options: {
       if (normalized) collected.push(normalized);
     }
 
-    startIndex += vulns.length || resultsPerPage;
+    if (vulns.length === 0) break;
+    startIndex += vulns.length;
     page += 1;
 
     if (startIndex < totalResults && page < maxPages) {
@@ -216,7 +227,24 @@ export async function fetchNvdModifiedCves(options: {
     }
   }
 
-  return collected;
+  const resolvedTotal = Number.isFinite(totalResults) ? totalResults : collected.length;
+  return {
+    items: collected,
+    totalResults: resolvedTotal,
+    pagesFetched: page,
+    nextStartIndex: startIndex,
+    truncated: startIndex < resolvedTotal,
+  };
+}
+
+export async function fetchNvdModifiedCves(options: {
+  startDate: Date;
+  endDate: Date;
+  maxPages?: number;
+  apiKey?: string | null;
+}): Promise<NormalizedNvdCve[]> {
+  const res = await fetchNvdModifiedCvesPaged(options);
+  return res.items;
 }
 
 export async function fetchNvdSingleCve(cveId: string): Promise<NormalizedNvdCve | null> {

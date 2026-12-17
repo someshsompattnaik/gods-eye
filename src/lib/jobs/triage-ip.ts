@@ -14,18 +14,28 @@ import {
   type VirusTotalIpResult,
 } from "@/lib/connectors/deep-intel";
 import { fetchCisaKevMap } from "@/lib/connectors/cisa-kev";
-import { computeIpRiskVerdict, type IpVerdict } from "@/lib/scoring/ip-risk";
+import {
+  computeIpRiskVerdict,
+  type IpVerdict,
+  type ScoreBreakdownItem,
+} from "@/lib/scoring/ip-risk";
 import { resolveAllKeysForUser } from "@/lib/storage/user-store";
 
 export interface MatchedLocalIoc {
   id: string;
   iocType: string;
   value: string;
+  rawValue?: string | null;
+  port?: number | null;
   source: string;
   threatType: string;
   malwareFamily: string | null;
   confidence: number;
   tags: string[];
+  firstSeen?: string | null;
+  lastSeen?: string | null;
+  referenceUrl?: string | null;
+  matchReason?: string;
 }
 
 export interface CrossLinkedCve {
@@ -43,6 +53,7 @@ export interface IpTriageReport {
   riskScore: number;
   verdict: IpVerdict;
   reasons: string[];
+  scoreBreakdown: ScoreBreakdownItem[];
   geo: IpGeoRdapResult | null;
   internetDb: InternetDbResult | null;
   abuseIpDb: AbuseIpDbResult | null;
@@ -59,16 +70,21 @@ async function findLocalIocHits(ip: string): Promise<MatchedLocalIoc[]> {
   if (!isDatabaseConfigured()) return [];
   try {
     const db = getDb();
-    return await db
+    const rows = await db
       .select({
         id: iocs.id,
         iocType: iocs.iocType,
         value: iocs.value,
+        rawValue: iocs.rawValue,
+        port: iocs.port,
         source: iocs.source,
         threatType: iocs.threatType,
         malwareFamily: iocs.malwareFamily,
         confidence: iocs.confidence,
         tags: iocs.tags,
+        firstSeen: iocs.firstSeen,
+        lastSeen: iocs.lastSeen,
+        referenceUrl: iocs.referenceUrl,
       })
       .from(iocs)
       .where(
@@ -78,6 +94,33 @@ async function findLocalIocHits(ip: string): Promise<MatchedLocalIoc[]> {
         )
       )
       .limit(25);
+
+    return rows.map((r) => {
+      let matchReason = `Exact IPv4 indicator match (${r.value})`;
+      if (r.iocType === "cidr") {
+        matchReason = `IP falls inside listed malicious CIDR range (${r.value})`;
+      } else if (r.port) {
+        matchReason = `Exact IPv4 + port match (${r.value}:${r.port})`;
+      } else if (r.value !== ip) {
+        matchReason = `Network match against ${r.iocType.toUpperCase()} (${r.value})`;
+      }
+      return {
+        id: r.id,
+        iocType: r.iocType,
+        value: r.value,
+        rawValue: r.rawValue,
+        port: r.port,
+        source: r.source,
+        threatType: r.threatType,
+        malwareFamily: r.malwareFamily,
+        confidence: r.confidence,
+        tags: r.tags,
+        firstSeen: r.firstSeen ? r.firstSeen.toISOString() : null,
+        lastSeen: r.lastSeen ? r.lastSeen.toISOString() : null,
+        referenceUrl: r.referenceUrl,
+        matchReason,
+      };
+    });
   } catch {
     return [];
   }
@@ -132,7 +175,12 @@ async function crossLinkCves(cveIds: string[]): Promise<CrossLinkedCve[]> {
 
 export async function triageSingleIp(
   rawIp: string,
-  options?: { deepCheck?: boolean; forceRefresh?: boolean; userId?: string }
+  options?: {
+    deepCheck?: boolean;
+    forceRefresh?: boolean;
+    userId?: string;
+    guestMode?: boolean;
+  }
 ): Promise<IpTriageReport> {
   const check = validateAndClassifyIp(rawIp);
   if (!check.valid) {
@@ -148,6 +196,7 @@ export async function triageSingleIp(
       riskScore: 0,
       verdict: "private",
       reasons: [`Blocked external lookup: ${check.reason}`],
+      scoreBreakdown: [],
       geo: null,
       internetDb: null,
       abuseIpDb: null,
@@ -161,7 +210,7 @@ export async function triageSingleIp(
     };
   }
 
-  if (isDatabaseConfigured() && options?.userId && !options?.forceRefresh) {
+  if (isDatabaseConfigured() && options?.userId && !options?.guestMode && !options?.forceRefresh) {
     try {
       const db = getDb();
       const [existing] = await db
@@ -184,21 +233,55 @@ export async function triageSingleIp(
             virusTotal?: VirusTotalIpResult;
             greyNoise?: GreyNoiseResult;
           };
-          const sum = existing.summary as { reasons?: string[] };
+          const sum = existing.summary as {
+            reasons?: string[];
+            scoreBreakdown?: ScoreBreakdownItem[];
+          };
+          let cachedIocs = existing.matchedIocs as unknown as MatchedLocalIoc[];
+          if (cachedIocs.length > 0 && cachedIocs.some((i) => !i.firstSeen || !i.matchReason)) {
+            const freshHits = await findLocalIocHits(ip);
+            if (freshHits.length > 0) cachedIocs = freshHits;
+          }
+          const cachedCves = existing.matchedCves as unknown as CrossLinkedCve[];
+          const cachedBreakdown =
+            Array.isArray(sum.scoreBreakdown) && sum.scoreBreakdown.length > 0
+              ? sum.scoreBreakdown
+              : computeIpRiskVerdict({
+                  localIocCount: cachedIocs.length,
+                  maxLocalConfidence: cachedIocs.reduce((m, i) => Math.max(m, i.confidence ?? 0), 0),
+                  localIocSources: Array.from(new Set(cachedIocs.map((i) => i.source))),
+                  abuseConfidenceScore: t1.abuseIpDb?.available
+                    ? t1.abuseIpDb.abuseConfidenceScore
+                    : 0,
+                  abuseTotalReports: t1.abuseIpDb?.available ? t1.abuseIpDb.totalReports : 0,
+                  abuseAvailable: Boolean(t1.abuseIpDb?.available),
+                  vtMalicious: t2.virusTotal?.available ? t2.virusTotal.malicious : 0,
+                  vtSuspicious: t2.virusTotal?.available ? t2.virusTotal.suspicious : 0,
+                  vtChecked: Boolean(t2.virusTotal?.available),
+                  internetDbVulnCount: t1.internetDb?.vulns.length ?? 0,
+                  kevMatchedCount: cachedCves.filter((c) => c.isKev).length,
+                  otxPulseCount: t1.otx?.available ? t1.otx.pulseCount : 0,
+                  otxAvailable: Boolean(t1.otx?.available),
+                  greyNoiseRiot: Boolean(t2.greyNoise?.available && t2.greyNoise.riot),
+                  greyNoiseScanner: Boolean(t2.greyNoise?.available && t2.greyNoise.noise),
+                  greyNoiseChecked: Boolean(t2.greyNoise?.available),
+                }).scoreBreakdown;
+
           return {
             ip,
             isPrivateOrReserved: false,
             riskScore: existing.riskScore,
             verdict: existing.verdict as IpVerdict,
             reasons: sum.reasons ?? [],
+            scoreBreakdown: cachedBreakdown,
             geo: t1.geo ?? null,
             internetDb: t1.internetDb ?? null,
             abuseIpDb: t1.abuseIpDb ?? null,
             otx: t1.otx ?? null,
             virusTotal: t2.virusTotal ?? null,
             greyNoise: t2.greyNoise ?? null,
-            matchedIocs: existing.matchedIocs as unknown as MatchedLocalIoc[],
-            matchedCves: existing.matchedCves as unknown as CrossLinkedCve[],
+            matchedIocs: cachedIocs,
+            matchedCves: cachedCves,
             updatedAt: existing.updatedAt.toISOString(),
             fromCache: true,
           };
@@ -209,7 +292,9 @@ export async function triageSingleIp(
     }
   }
 
-  const keys = await resolveAllKeysForUser(options?.userId);
+  const keys = options?.guestMode
+    ? ({} as Awaited<ReturnType<typeof resolveAllKeysForUser>>)
+    : await resolveAllKeysForUser(options?.userId);
 
   const [geoRes, internetDbRes, abuseRes, otxRes, localHits] = await Promise.all([
     lookupGeoAndRdap(ip, keys.ipinfo),
@@ -231,24 +316,30 @@ export async function triageSingleIp(
   }
 
   const maxLocalConf = localHits.reduce((m, i) => Math.max(m, i.confidence), 0);
+  const localSources = Array.from(new Set(localHits.map((i) => i.source)));
   const kevMatchedCount = matchedCves.filter((c) => c.isKev).length;
 
-  const { riskScore, verdict, reasons } = computeIpRiskVerdict({
+  const { riskScore, verdict, reasons, scoreBreakdown } = computeIpRiskVerdict({
     localIocCount: localHits.length,
     maxLocalConfidence: maxLocalConf,
+    localIocSources: localSources,
     abuseConfidenceScore: abuseRes.available ? abuseRes.abuseConfidenceScore : 0,
     abuseTotalReports: abuseRes.available ? abuseRes.totalReports : 0,
+    abuseAvailable: abuseRes.available,
     vtMalicious: virusTotal?.available ? virusTotal.malicious : 0,
     vtSuspicious: virusTotal?.available ? virusTotal.suspicious : 0,
+    vtChecked: Boolean(virusTotal?.available),
     internetDbVulnCount: internetDbRes.vulns.length,
     kevMatchedCount,
     otxPulseCount: otxRes.available ? otxRes.pulseCount : 0,
+    otxAvailable: otxRes.available,
     greyNoiseRiot: Boolean(greyNoise?.available && greyNoise.riot),
     greyNoiseScanner: Boolean(greyNoise?.available && greyNoise.noise),
+    greyNoiseChecked: Boolean(greyNoise?.available),
   });
 
   const now = new Date();
-  if (isDatabaseConfigured() && options?.userId) {
+  if (isDatabaseConfigured() && options?.userId && !options?.guestMode) {
     try {
       const db = getDb();
       await db
@@ -258,7 +349,7 @@ export async function triageSingleIp(
           ip,
           riskScore,
           verdict,
-          summary: { reasons },
+          summary: { reasons, scoreBreakdown },
           tier1Data: {
             geo: geoRes,
             internetDb: internetDbRes,
@@ -275,7 +366,7 @@ export async function triageSingleIp(
           set: {
             riskScore,
             verdict,
-            summary: { reasons },
+            summary: { reasons, scoreBreakdown },
             tier1Data: {
               geo: geoRes,
               internetDb: internetDbRes,
@@ -299,6 +390,7 @@ export async function triageSingleIp(
     riskScore,
     verdict,
     reasons,
+    scoreBreakdown,
     geo: geoRes,
     internetDb: internetDbRes,
     abuseIpDb: abuseRes,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isDatabaseConfigured } from "@/db";
 import { runThreatFeedSync } from "@/lib/jobs/sync-feeds";
-import { requireApiSession, verifyCronBearer } from "@/lib/security/auth-helpers";
+import { requireNonGuestSession, verifyCronBearer } from "@/lib/security/auth-helpers";
 
 async function handleSync(request: Request) {
   if (!isDatabaseConfigured()) {
@@ -14,7 +14,7 @@ async function handleSync(request: Request) {
   let userId: string | undefined;
   const isCron = verifyCronBearer(request);
   if (!isCron) {
-    const session = await requireApiSession();
+    const session = await requireNonGuestSession();
     if (!session.ok) return session.response;
     userId = session.userId;
   }

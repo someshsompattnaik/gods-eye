@@ -1,6 +1,8 @@
 import ExcelJS from "exceljs";
 import type { IocMetadata } from "@/db/schema";
+import { defangIndicator, resolveHashPresentation } from "@/lib/utils";
 
+export { defangIndicator };
 export type ExcelSection = "all" | "ipv4" | "domain" | "hostname" | "hashes";
 
 export interface ExportableIocRow {
@@ -11,10 +13,6 @@ export interface ExportableIocRow {
   malwareFamily: string | null;
   referenceUrl: string | null;
   metadata: IocMetadata;
-}
-
-export function defangIndicator(value: string): string {
-  return value.replaceAll(".", "[.]");
 }
 
 function styleHeaderRow(row: ExcelJS.Row) {
@@ -71,7 +69,8 @@ function addHashesSheet(wb: ExcelJS.Workbook, rows: ExportableIocRow[]) {
   });
 
   sheet.columns = [
-    { header: "Description", key: "description", width: 34 },
+    { header: "Malware Family / Description", key: "description", width: 34 },
+    { header: "File Type", key: "fileType", width: 14 },
     { header: "MD5", key: "md5", width: 36 },
     { header: "SHA1", key: "sha1", width: 44 },
     { header: "SHA256", key: "sha256", width: 68 },
@@ -86,10 +85,15 @@ function addHashesSheet(wb: ExcelJS.Workbook, rows: ExportableIocRow[]) {
       meta.sha256 || (r.iocType === "sha256" ? r.value : "");
     const md5 = meta.md5 || (r.iocType === "md5" ? r.value : "");
     const sha1 = meta.sha1 || (r.iocType === "sha1" ? r.value : "");
+    const { malwareLabel, fileType } = resolveHashPresentation({
+      malwareFamily: r.malwareFamily,
+      threatType: r.threatType,
+      metadata: meta,
+    });
 
     sheet.addRow({
-      description:
-        meta.description || r.malwareFamily || r.threatType || "Malware Hash",
+      description: malwareLabel,
+      fileType: fileType === "—" ? "" : fileType,
       md5,
       sha1,
       sha256,

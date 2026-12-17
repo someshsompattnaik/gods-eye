@@ -1,7 +1,7 @@
 import "server-only";
 import net from "node:net";
 import { incrementQuota } from "@/lib/cache/redis";
-import { classifyDomainOrHostname, isValidCidr } from "@/lib/security/ip-guard";
+import { analyzeHostWithPsl, isValidCidr } from "@/lib/security/ip-guard";
 import type { IocMetadata } from "@/db/schema";
 
 export interface NormalizedIoc {
@@ -143,11 +143,11 @@ export async function fetchThreatFoxIocs(
         expiresAt,
       });
     } else if (rawType === "domain") {
-      const host = rawIoc.toLowerCase();
-      const kind = classifyDomainOrHostname(host) ?? "domain";
+      const psl = analyzeHostWithPsl(rawIoc);
+      if (!psl.valid || !psl.classification || psl.isSharedHostingRoot) continue;
       items.push({
-        iocType: kind,
-        value: host,
+        iocType: psl.classification,
+        value: psl.host,
         rawValue: rawIoc,
         source: "threatfox",
         threatType,
@@ -155,7 +155,11 @@ export async function fetchThreatFoxIocs(
         confidence: Number(row.confidence_level ?? 50),
         tags,
         referenceUrl: ref,
-        metadata: { description: `${malware || threatType}` },
+        metadata: {
+          description: psl.isSharedHostingSubdomain
+            ? `${malware || threatType} (shared host: ${psl.rootDomain})`
+            : `${malware || threatType}`,
+        },
         firstSeen,
         lastSeen,
         expiresAt,
@@ -277,11 +281,11 @@ export async function fetchUrlhausRecentIocs(
           expiresAt: new Date(firstSeen.getTime() + 30 * 86_400 * 1000),
         });
       } else {
-        const kind = classifyDomainOrHostname(host);
-        if (kind) {
+        const psl = analyzeHostWithPsl(host);
+        if (psl.valid && psl.classification && !psl.isSharedHostingRoot) {
           items.push({
-            iocType: kind,
-            value: host,
+            iocType: psl.classification,
+            value: psl.host,
             rawValue: urlStr,
             source: "urlhaus",
             threatType,
@@ -289,7 +293,11 @@ export async function fetchUrlhausRecentIocs(
             confidence: conf,
             tags,
             referenceUrl: ref,
-            metadata: { description: `Malware payload ${kind} (${family})` },
+            metadata: {
+              description: psl.isSharedHostingSubdomain
+                ? `Malware payload ${psl.classification} (${family} · shared host: ${psl.rootDomain})`
+                : `Malware payload ${psl.classification} (${family})`,
+            },
             firstSeen,
             expiresAt: new Date(firstSeen.getTime() + 30 * 86_400 * 1000),
           });
@@ -332,12 +340,10 @@ export async function fetchMalwareBazaarHashes(
         const md5 = (cols[2] || "").toLowerCase();
         const sha1 = (cols[3] || "").toLowerCase();
         const fileName = cols[5] || "unknown";
-        const fileType = cols[6] || "";
-        const signature = cols[8] && cols[8] !== "n/a" ? cols[8] : null;
+        const fileType = cols[6] && cols[6] !== "n/a" ? cols[6].trim().toLowerCase() : null;
+        const signature = cols[8] && cols[8] !== "n/a" ? cols[8].trim() : null;
         const firstSeen = parseAbuseChDate(cols[0]) ?? new Date();
-        const desc = signature
-          ? `${signature}${fileType ? ` (${fileType})` : ""}`
-          : `Malware sample${fileType ? ` (${fileType})` : ""}`;
+        const desc = signature || "Unclassified Malware";
 
         items.push({
           iocType: "sha256",
@@ -353,6 +359,7 @@ export async function fetchMalwareBazaarHashes(
             sha1: /^[a-f0-9]{40}$/.test(sha1) ? sha1 : null,
             sha256,
             fileName,
+            fileType,
             description: desc,
           },
           firstSeen,
@@ -388,13 +395,14 @@ export async function fetchMalwareBazaarHashes(
     .filter((r) => typeof r.sha256_hash === "string")
     .map((r) => {
       const sha256 = String(r.sha256_hash).toLowerCase();
-      const sig = typeof r.signature === "string" ? r.signature : null;
+      const rawSig = typeof r.signature === "string" && r.signature !== "n/a" ? r.signature.trim() : null;
+      const fileType = typeof r.file_type === "string" && r.file_type !== "n/a" ? r.file_type.trim().toLowerCase() : null;
       return {
         iocType: "sha256" as const,
         value: sha256,
         source: "malwarebazaar" as const,
         threatType: "malware_sample",
-        malwareFamily: sig,
+        malwareFamily: rawSig,
         confidence: 90,
         tags: Array.isArray(r.tags) ? r.tags.map(String).slice(0, 6) : [],
         referenceUrl: `https://bazaar.abuse.ch/sample/${sha256}/`,
@@ -403,7 +411,8 @@ export async function fetchMalwareBazaarHashes(
           sha1: typeof r.sha1_hash === "string" ? r.sha1_hash.toLowerCase() : null,
           sha256,
           fileName: typeof r.file_name === "string" ? r.file_name : "unknown",
-          description: sig || String(r.file_type || "Malware sample"),
+          fileType,
+          description: rawSig || "Unclassified Malware",
         },
         firstSeen: parseAbuseChDate(r.first_seen) ?? new Date(),
         expiresAt: new Date(Date.now() + 180 * 86_400 * 1000),
@@ -556,11 +565,11 @@ export async function fetchOpenPhishHosts(): Promise<NormalizedIoc[]> {
     if (!urlStr) continue;
     try {
       const host = new URL(urlStr).hostname.toLowerCase();
-      const kind = classifyDomainOrHostname(host);
-      if (!kind) continue;
+      const psl = analyzeHostWithPsl(host);
+      if (!psl.valid || !psl.classification || psl.isSharedHostingRoot) continue;
       items.push({
-        iocType: kind,
-        value: host,
+        iocType: psl.classification,
+        value: psl.host,
         rawValue: urlStr,
         source: "openphish",
         threatType: "phishing",
@@ -568,7 +577,11 @@ export async function fetchOpenPhishHosts(): Promise<NormalizedIoc[]> {
         confidence: 85,
         tags: ["phishing", "openphish"],
         referenceUrl: urlStr,
-        metadata: { description: `Active phishing ${kind}` },
+        metadata: {
+          description: psl.isSharedHostingSubdomain
+            ? `Active phishing ${psl.classification} (shared host: ${psl.rootDomain})`
+            : `Active phishing ${psl.classification}`,
+        },
         firstSeen: now,
         expiresAt: new Date(now.getTime() + 30 * 86_400 * 1000),
       });
@@ -592,10 +605,11 @@ export async function fetchPhishingArmyHosts(): Promise<NormalizedIoc[]> {
   let hostCount = 0;
 
   for (const line of text.split(/\r?\n/)) {
-    const host = line.trim().toLowerCase();
-    if (!host || host.startsWith("#")) continue;
-    const kind = classifyDomainOrHostname(host);
-    if (!kind) continue;
+    const rawHost = line.trim().toLowerCase();
+    if (!rawHost || rawHost.startsWith("#")) continue;
+    const psl = analyzeHostWithPsl(rawHost);
+    if (!psl.valid || !psl.classification || psl.isSharedHostingRoot) continue;
+    const kind = psl.classification;
     if (kind === "domain" && domainCount >= 550) continue;
     if (kind === "hostname" && hostCount >= 550) continue;
 
@@ -604,13 +618,17 @@ export async function fetchPhishingArmyHosts(): Promise<NormalizedIoc[]> {
 
     items.push({
       iocType: kind,
-      value: host,
+      value: psl.host,
       source: "phishing_army",
       threatType: "phishing",
       malwareFamily: "Phishing Army",
       confidence: 80,
       tags: ["phishing"],
-      metadata: { description: `Phishing blocklist ${kind}` },
+      metadata: {
+        description: psl.isSharedHostingSubdomain
+          ? `Phishing blocklist ${kind} (shared host: ${psl.rootDomain})`
+          : `Phishing blocklist ${kind}`,
+      },
       firstSeen: now,
       expiresAt: new Date(now.getTime() + 30 * 86_400 * 1000),
     });

@@ -21,6 +21,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: user.id,
           name: user.name,
           email: user.email,
+          role: user.role,
+        };
+      },
+    }),
+    Credentials({
+      id: "guest-demo",
+      name: "Guest Demo",
+      credentials: {},
+      async authorize() {
+        return {
+          id: "guest-demo",
+          name: "Guest Analyst (Demo)",
+          email: "guest@godseye.demo",
+          role: "guest",
         };
       },
     }),

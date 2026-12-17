@@ -1,30 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { Download, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
-import { formatRelativeDate } from "@/lib/utils";
+import { CopyButton } from "@/components/CopyButton";
+import { IocDetailDrawer, type DrawerIocItem } from "@/components/IocDetailDrawer";
+import { defangIndicator, formatRelativeDate, resolveHashPresentation } from "@/lib/utils";
 
 export type IocSectionKind = "domain" | "hostname" | "hashes";
 
-interface IocRow {
-  id: string;
-  iocType: string;
-  value: string;
-  source: string;
-  threatType: string;
-  malwareFamily: string | null;
-  confidence: number;
-  referenceUrl: string | null;
-  metadata?: {
-    md5?: string | null;
-    sha1?: string | null;
-    sha256?: string | null;
-    fileName?: string | null;
-    description?: string | null;
-  };
-  firstSeen: string;
-}
+type IocRow = DrawerIocItem;
 
 const SECTION_META: Record<
   IocSectionKind,
@@ -65,6 +51,10 @@ const SECTION_META: Record<
 
 export function IocSectionView({ section }: { section: IocSectionKind }) {
   const meta = SECTION_META[section];
+  const { data: session } = useSession();
+  const isGuest =
+    (session?.user as { role?: string } | undefined)?.role === "guest" ||
+    session?.user?.id === "guest-demo";
 
   const [q, setQ] = useState("");
   const [source, setSource] = useState("all");
@@ -74,6 +64,7 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [defang, setDefang] = useState(true);
+  const [selectedRow, setSelectedRow] = useState<IocRow | null>(null);
 
   const [lookupInput, setLookupInput] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -117,9 +108,9 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
     }
   }
 
-  async function onLookup(e: React.FormEvent) {
-    e.preventDefault();
-    if (!lookupInput.trim()) return;
+  async function runLookupForValue(val: string) {
+    if (!val.trim()) return;
+    setLookupInput(val);
     setLookupError(null);
     setLookupResult(null);
     setLookupLoading(true);
@@ -127,7 +118,7 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
       const res = await fetch("/api/triage/ioc", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: section, value: lookupInput.trim() }),
+        body: JSON.stringify({ kind: section, value: val.trim() }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -138,6 +129,11 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
     } finally {
       setLookupLoading(false);
     }
+  }
+
+  async function onLookup(e: React.FormEvent) {
+    e.preventDefault();
+    await runLookupForValue(lookupInput);
   }
 
   const excelHref = `/api/feeds/export-excel?section=${meta.excelSection}&limit=500&defang=${String(
@@ -153,6 +149,14 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
     | undefined;
   const mbData = lookupResult?.malwareBazaar as Record<string, unknown> | null | undefined;
   const localHits = (lookupResult?.localHits as IocRow[] | undefined) ?? [];
+  const pslData = lookupResult?.psl as
+    | {
+        classification?: string | null;
+        rootDomain?: string | null;
+        isSharedHostingRoot?: boolean;
+        isSharedHostingSubdomain?: boolean;
+      }
+    | undefined;
 
   return (
     <SocShell
@@ -173,7 +177,8 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
           )}
           <button
             type="button"
-            disabled={syncing}
+            disabled={syncing || isGuest}
+            title={isGuest ? "Disabled in Guest Demo mode" : "Sync threat feeds"}
             onClick={syncNow}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
           >
@@ -194,12 +199,12 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
       <div className="rounded-xl border border-slate-800 bg-[#080e1c] p-4 space-y-3">
         <form onSubmit={onLookup} className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
             <input
               value={lookupInput}
               onChange={(e) => setLookupInput(e.target.value)}
               placeholder={meta.lookupPlaceholder}
-              className="w-full rounded-lg border border-slate-700 bg-[#04070f] pl-9 pr-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-[#04070f] pl-9 pr-3 py-2 text-xs font-mono text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
             />
           </div>
           <button
@@ -223,6 +228,17 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
               <div className="font-semibold text-sky-300 font-mono">
                 {String(lookupResult.value)}
               </div>
+              {pslData?.rootDomain && (
+                <div className="text-[11px] text-slate-300">
+                  Root Domain: <span className="font-mono text-white">{pslData.rootDomain}</span>
+                  {pslData.classification ? ` · Classified as ${pslData.classification}` : ""}
+                  {(pslData.isSharedHostingSubdomain || pslData.isSharedHostingRoot) && (
+                    <span className="ml-2 inline-block rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
+                      Shared hosting — block FQDN/URL only, never root domain
+                    </span>
+                  )}
+                </div>
+              )}
               <div>
                 Local Threat DB Matches:{" "}
                 <strong className={localHits.length > 0 ? "text-rose-400" : "text-emerald-400"}>
@@ -248,11 +264,11 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
             <div className="rounded-lg border border-slate-800 bg-[#04070f] p-3 space-y-1.5">
               <div className="font-semibold text-slate-200">VirusTotal v3</div>
               {!vtData ? (
-                <div className="text-slate-500">
+                <div className="text-slate-300">
                   Add your VirusTotal key in API Keys &amp; Settings to enrich live lookups.
                 </div>
               ) : vtData.error ? (
-                <div className="text-slate-400">{vtData.error}</div>
+                <div className="text-slate-300">{vtData.error}</div>
               ) : vtData.stats ? (
                 <div className="font-mono text-slate-300">
                   Malicious: <strong className="text-rose-400">{vtData.stats.malicious ?? 0}</strong> ·
@@ -260,7 +276,7 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
                   Harmless: {vtData.stats.harmless ?? 0}
                 </div>
               ) : (
-                <div className="text-slate-400">No analysis data returned.</div>
+                <div className="text-slate-300">No analysis data returned.</div>
               )}
             </div>
           </div>
@@ -270,7 +286,7 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-800 bg-[#080e1c] p-4">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
           <input
             value={q}
             onChange={(e) => {
@@ -301,10 +317,10 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
 
       {/* Data Table */}
       <div className="rounded-xl border border-slate-800 bg-[#080e1c] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3 text-xs text-slate-400">
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3 text-xs text-slate-300">
           <span>
             Stored {meta.title}: <strong className="text-white">{total.toLocaleString()}</strong>{" "}
-            <span className="text-slate-500">(Excel exports up to 500 rows)</span>
+            <span className="text-slate-300">(Excel exports up to 500 rows · Click row for details)</span>
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -330,9 +346,10 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
         <div className="overflow-x-auto">
           {section === "hashes" ? (
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/70 text-slate-400 uppercase text-[11px]">
+              <thead className="bg-slate-900/70 text-slate-300 uppercase text-[11px]">
                 <tr>
-                  <th className="px-4 py-3">Description</th>
+                  <th className="px-4 py-3">Malware / Description</th>
+                  <th className="px-4 py-3">File Type</th>
                   <th className="px-4 py-3">MD5</th>
                   <th className="px-4 py-3">SHA1</th>
                   <th className="px-4 py-3">SHA256</th>
@@ -343,39 +360,74 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
               <tbody className="divide-y divide-slate-800/80">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
                       Loading hashes...
                     </td>
                   </tr>
                 ) : items.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
                       No hashes stored yet. Click &ldquo;Sync Feeds&rdquo; above (requires your abuse.ch Auth-Key in Settings for MalwareBazaar).
                     </td>
                   </tr>
                 ) : (
                   items.map((r) => {
-                    const md5 = r.metadata?.md5 || (r.iocType === "md5" ? r.value : "—");
-                    const sha1 = r.metadata?.sha1 || (r.iocType === "sha1" ? r.value : "—");
-                    const sha256 = r.metadata?.sha256 || (r.iocType === "sha256" ? r.value : "—");
+                    const md5 = r.metadata?.md5 || (r.iocType === "md5" ? r.value : null);
+                    const sha1 = r.metadata?.sha1 || (r.iocType === "sha1" ? r.value : null);
+                    const sha256 = r.metadata?.sha256 || (r.iocType === "sha256" ? r.value : null);
+                    const { malwareLabel, fileType } = resolveHashPresentation({
+                      malwareFamily: r.malwareFamily,
+                      threatType: r.threatType,
+                      metadata: r.metadata,
+                    });
                     return (
-                      <tr key={r.id} className="hover:bg-slate-800/40">
-                        <td className="px-4 py-2.5 text-slate-200 max-w-[200px] truncate">
-                          {r.metadata?.description || r.malwareFamily || r.threatType}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-300 max-w-[140px] truncate">
-                          {md5}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-300 max-w-[150px] truncate">
-                          {sha1}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-sky-300 max-w-[220px] truncate">
-                          {sha256}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-300 max-w-[140px] truncate">
-                          {r.metadata?.fileName || "—"}
+                      <tr
+                        key={r.id}
+                        onClick={() => setSelectedRow(r)}
+                        className="cursor-pointer hover:bg-slate-800/50 transition-colors"
+                      >
+                        <td className="px-4 py-2.5 text-slate-100 font-medium max-w-[200px] truncate">
+                          {malwareLabel}
                         </td>
                         <td className="px-4 py-2.5">
+                          <span className="rounded border border-slate-700 bg-[#04070f] px-1.5 py-0.5 font-mono text-[11px] uppercase text-amber-300">
+                            {fileType}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-200 max-w-[150px]">
+                          {md5 ? (
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="truncate">{md5}</span>
+                              <CopyButton value={md5} title="Copy MD5" />
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-200 max-w-[160px]">
+                          {sha1 ? (
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="truncate">{sha1}</span>
+                              <CopyButton value={sha1} title="Copy SHA1" />
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-sky-300 max-w-[230px]">
+                          {sha256 ? (
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="truncate">{sha256}</span>
+                              <CopyButton value={sha256} title="Copy SHA256" />
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-200 max-w-[150px] truncate">
+                          {r.metadata?.fileName || "—"}
+                        </td>
+                        <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                           {r.referenceUrl ? (
                             <a
                               href={r.referenceUrl}
@@ -397,7 +449,7 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
             </table>
           ) : (
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/70 text-slate-400 uppercase text-[11px]">
+              <thead className="bg-slate-900/70 text-slate-300 uppercase text-[11px]">
                 <tr>
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Indicator</th>
@@ -409,40 +461,57 @@ export function IocSectionView({ section }: { section: IocSectionKind }) {
               <tbody className="divide-y divide-slate-800/80">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={5} className="px-4 py-10 text-center text-slate-300">
                       Loading {meta.title.toLowerCase()}...
                     </td>
                   </tr>
                 ) : items.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={5} className="px-4 py-10 text-center text-slate-300">
                       No {meta.title.toLowerCase()} stored yet. Click &ldquo;Sync Feeds&rdquo; above.
                     </td>
                   </tr>
                 ) : (
-                  items.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-800/40">
-                      <td className="px-4 py-2.5 font-mono text-slate-400">
-                        {section === "domain" ? "Domain" : "Hostname"}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-sky-300 max-w-[340px] truncate">
-                        {defang ? r.value.replaceAll(".", "[.]") : r.value}
-                      </td>
-                      <td className="px-4 py-2.5 text-slate-200 max-w-[260px] truncate">
-                        {r.metadata?.description || r.malwareFamily || r.threatType}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-slate-300">{r.source}</td>
-                      <td className="px-4 py-2.5 text-slate-400">
-                        {formatRelativeDate(r.firstSeen)}
-                      </td>
-                    </tr>
-                  ))
+                  items.map((r) => {
+                    const displayVal = defang ? defangIndicator(r.value) : r.value;
+                    return (
+                      <tr
+                        key={r.id}
+                        onClick={() => setSelectedRow(r)}
+                        className="cursor-pointer hover:bg-slate-800/50 transition-colors"
+                      >
+                        <td className="px-4 py-2.5 font-mono text-slate-300">
+                          {section === "domain" ? "Domain" : "Hostname"}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-sky-300 max-w-[360px]">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="truncate">{displayVal}</span>
+                            <CopyButton value={displayVal} title="Copy indicator" />
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-100 max-w-[260px] truncate">
+                          {r.metadata?.description || r.malwareFamily || r.threatType}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-slate-200">{r.source}</td>
+                        <td className="px-4 py-2.5 text-slate-300">
+                          {formatRelativeDate(r.firstSeen)}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           )}
         </div>
       </div>
+
+      <IocDetailDrawer
+        item={selectedRow}
+        defang={defang}
+        onClose={() => setSelectedRow(null)}
+        onInspect={runLookupForValue}
+      />
     </SocShell>
   );
 }

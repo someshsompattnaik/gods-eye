@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireApiSession } from "@/lib/security/auth-helpers";
+import { requireApiSession, requireNonGuestSession } from "@/lib/security/auth-helpers";
 import {
   changeUserPassword,
   getUserProfile,
@@ -26,6 +26,22 @@ export async function GET() {
   const session = await requireApiSession();
   if (!session.ok) return session.response;
 
+  if (session.isGuest) {
+    return NextResponse.json({
+      ok: true,
+      isGuest: true,
+      profile: {
+        id: "guest-demo",
+        name: session.actor,
+        email: session.email,
+        contact: null,
+        role: "guest",
+        createdAt: new Date().toISOString(),
+      },
+      keys: [],
+    });
+  }
+
   const [profile, keys] = await Promise.all([
     getUserProfile(session.userId),
     listUserApiKeySummaries(session.userId),
@@ -39,7 +55,7 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const session = await requireApiSession();
+  const session = await requireNonGuestSession();
   if (!session.ok) return session.response;
 
   try {

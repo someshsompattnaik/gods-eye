@@ -1,7 +1,7 @@
 import "server-only";
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, cves, watchlists, cveAlerts, syncRuns } from "@/db";
-import { fetchNvdModifiedCves } from "@/lib/connectors/nvd";
+import { fetchNvdModifiedCvesPaged } from "@/lib/connectors/nvd";
 import { fetchCisaKevMap } from "@/lib/connectors/cisa-kev";
 import { fetchEpssScores } from "@/lib/connectors/epss";
 import { computeCvePriorityScore, matchesWatchlistRule } from "@/lib/scoring/cve-priority";
@@ -11,6 +11,8 @@ import { resolveUserProviderKey } from "@/lib/storage/user-store";
 export interface SyncCvesResult {
   runId: string;
   fetched: number;
+  totalAvailable: number;
+  truncated: boolean;
   upserted: number;
   alertsCreated: number;
   emailSent: boolean;
@@ -39,20 +41,40 @@ export async function runCveSync(options?: {
   const now = new Date();
   const defaultLookbackMs = (options?.lookbackHours ?? 48) * 3600 * 1000;
   let startDate = new Date(now.getTime() - defaultLookbackMs);
+  let endDate = now;
+  let resumeStartIndex = 0;
 
-  const lastCursor = lastRun?.status === "success" ? lastRun.cursorState?.lastModEndDate : null;
-  if (typeof lastCursor === "string" && !options?.lookbackHours) {
-    const parsed = new Date(lastCursor);
-    if (!Number.isNaN(parsed.getTime())) {
-      // Overlap by 1 hour to avoid boundary misses
-      startDate = new Date(parsed.getTime() - 3600 * 1000);
+  // Resume interrupted pagination if the previous run hit maxPages before reaching totalResults
+  if (
+    lastRun?.status === "success" &&
+    !options?.lookbackHours &&
+    lastRun.cursorState?.truncated === true &&
+    typeof lastRun.cursorState?.lastModStartDate === "string" &&
+    typeof lastRun.cursorState?.lastModEndDate === "string" &&
+    typeof lastRun.cursorState?.nextStartIndex === "number"
+  ) {
+    const prevStart = new Date(lastRun.cursorState.lastModStartDate);
+    const prevEnd = new Date(lastRun.cursorState.lastModEndDate);
+    if (!Number.isNaN(prevStart.getTime()) && !Number.isNaN(prevEnd.getTime())) {
+      startDate = prevStart;
+      endDate = prevEnd;
+      resumeStartIndex = lastRun.cursorState.nextStartIndex;
+    }
+  } else {
+    const lastCursor = lastRun?.status === "success" ? lastRun.cursorState?.lastModEndDate : null;
+    if (typeof lastCursor === "string" && !options?.lookbackHours) {
+      const parsed = new Date(lastCursor);
+      if (!Number.isNaN(parsed.getTime())) {
+        // Overlap by 1 hour to avoid boundary misses
+        startDate = new Date(parsed.getTime() - 3600 * 1000);
+      }
     }
   }
 
   // NVD enforces max 120-day range per request
   const maxSpanMs = 115 * 24 * 3600 * 1000;
-  if (now.getTime() - startDate.getTime() > maxSpanMs) {
-    startDate = new Date(now.getTime() - maxSpanMs);
+  if (endDate.getTime() - startDate.getTime() > maxSpanMs) {
+    startDate = new Date(endDate.getTime() - maxSpanMs);
   }
 
   const [runRow] = await db
@@ -62,26 +84,29 @@ export async function runCveSync(options?: {
       status: "running",
       cursorState: {
         lastModStartDate: startDate.toISOString(),
-        lastModEndDate: now.toISOString(),
+        lastModEndDate: endDate.toISOString(),
+        startIndex: resumeStartIndex,
       },
     })
     .returning();
 
   try {
-    const [nvdItems, kevMap] = await Promise.all([
-      fetchNvdModifiedCves({
+    const [nvdPageResult, kevMap] = await Promise.all([
+      fetchNvdModifiedCvesPaged({
         startDate,
-        endDate: now,
-        maxPages: options?.maxPages ?? 5,
+        endDate,
+        startIndex: resumeStartIndex,
+        maxPages: options?.maxPages,
         apiKey: nvdKey,
       }),
       fetchCisaKevMap(),
     ]);
 
+    const nvdItems = nvdPageResult.items;
     const epssMap = await fetchEpssScores(nvdItems.map((c) => c.cveId));
 
-    let upserted = 0;
-    const upsertedIds: string[] = [];
+    const dedupedCves = new Map<string, typeof cves.$inferInsert>();
+    const syncTime = new Date();
 
     for (const item of nvdItems) {
       const kev = kevMap.get(item.cveId);
@@ -97,60 +122,68 @@ export async function runCveSync(options?: {
         epssScore: epss?.epss ?? null,
       });
 
+      dedupedCves.set(item.cveId, {
+        cveId: item.cveId,
+        publishedAt: item.publishedAt,
+        lastModifiedAt: item.lastModifiedAt,
+        severity: item.severity,
+        cvssV3Score: item.cvssV3Score,
+        cvssV4Score: item.cvssV4Score,
+        cvssVector: item.cvssVector,
+        description: item.description,
+        cwes: item.cwes,
+        cpes: item.cpes,
+        vendors: item.vendors,
+        products: item.products,
+        references: item.references,
+        isKev,
+        kevDateAdded: kev?.dateAdded ?? null,
+        kevDueDate: kev?.dueDate ?? null,
+        kevRansomware,
+        kevNotes: kev?.notes ?? null,
+        epssScore: epss?.epss ?? null,
+        epssPercentile: epss?.percentile ?? null,
+        priorityScore,
+        updatedAt: syncTime,
+      });
+    }
+
+    const rowsToUpsert = Array.from(dedupedCves.values());
+    const upsertedIds = rowsToUpsert.map((r) => r.cveId);
+    let upserted = 0;
+    const chunkSize = 100;
+
+    for (let i = 0; i < rowsToUpsert.length; i += chunkSize) {
+      const chunk = rowsToUpsert.slice(i, i + chunkSize);
       await db
         .insert(cves)
-        .values({
-          cveId: item.cveId,
-          publishedAt: item.publishedAt,
-          lastModifiedAt: item.lastModifiedAt,
-          severity: item.severity,
-          cvssV3Score: item.cvssV3Score,
-          cvssV4Score: item.cvssV4Score,
-          cvssVector: item.cvssVector,
-          description: item.description,
-          cwes: item.cwes,
-          cpes: item.cpes,
-          vendors: item.vendors,
-          products: item.products,
-          references: item.references,
-          isKev,
-          kevDateAdded: kev?.dateAdded ?? null,
-          kevDueDate: kev?.dueDate ?? null,
-          kevRansomware,
-          kevNotes: kev?.notes ?? null,
-          epssScore: epss?.epss ?? null,
-          epssPercentile: epss?.percentile ?? null,
-          priorityScore,
-          updatedAt: new Date(),
-        })
+        .values(chunk)
         .onConflictDoUpdate({
           target: cves.cveId,
           set: {
-            lastModifiedAt: item.lastModifiedAt,
-            severity: item.severity,
-            cvssV3Score: item.cvssV3Score,
-            cvssV4Score: item.cvssV4Score,
-            cvssVector: item.cvssVector,
-            description: item.description,
-            cwes: item.cwes,
-            cpes: item.cpes,
-            vendors: item.vendors,
-            products: item.products,
-            references: item.references,
-            isKev,
-            kevDateAdded: kev?.dateAdded ?? null,
-            kevDueDate: kev?.dueDate ?? null,
-            kevRansomware,
-            kevNotes: kev?.notes ?? null,
-            epssScore: epss?.epss ?? null,
-            epssPercentile: epss?.percentile ?? null,
-            priorityScore,
-            updatedAt: new Date(),
+            lastModifiedAt: sql`EXCLUDED.last_modified_at`,
+            severity: sql`EXCLUDED.severity`,
+            cvssV3Score: sql`EXCLUDED.cvss_v3_score`,
+            cvssV4Score: sql`EXCLUDED.cvss_v4_score`,
+            cvssVector: sql`EXCLUDED.cvss_vector`,
+            description: sql`EXCLUDED.description`,
+            cwes: sql`EXCLUDED.cwes`,
+            cpes: sql`EXCLUDED.cpes`,
+            vendors: sql`EXCLUDED.vendors`,
+            products: sql`EXCLUDED.products`,
+            references: sql`EXCLUDED.references`,
+            isKev: sql`EXCLUDED.is_kev`,
+            kevDateAdded: sql`EXCLUDED.kev_date_added`,
+            kevDueDate: sql`EXCLUDED.kev_due_date`,
+            kevRansomware: sql`EXCLUDED.kev_ransomware`,
+            kevNotes: sql`EXCLUDED.kev_notes`,
+            epssScore: sql`EXCLUDED.epss_score`,
+            epssPercentile: sql`EXCLUDED.epss_percentile`,
+            priorityScore: sql`EXCLUDED.priority_score`,
+            updatedAt: sql`EXCLUDED.updated_at`,
           },
         });
-
-      upserted += 1;
-      upsertedIds.push(item.cveId);
+      upserted += chunk.length;
     }
 
     // Evaluate active watchlists on newly synced CVEs
@@ -163,10 +196,15 @@ export async function runCveSync(options?: {
     let alertsCreated = 0;
 
     if (upsertedIds.length > 0) {
-      const syncedRows = await db
-        .select()
-        .from(cves)
-        .where(inArray(cves.cveId, upsertedIds));
+      const syncedRows: Array<typeof cves.$inferSelect> = [];
+      for (let i = 0; i < upsertedIds.length; i += 500) {
+        const batchIds = upsertedIds.slice(i, i + 500);
+        const batchRows = await db
+          .select()
+          .from(cves)
+          .where(inArray(cves.cveId, batchIds));
+        syncedRows.push(...batchRows);
+      }
 
       for (const row of syncedRows) {
         let matchedWatchlist = false;
@@ -222,6 +260,13 @@ export async function runCveSync(options?: {
       .update(syncRuns)
       .set({
         status: "success",
+        cursorState: {
+          lastModStartDate: startDate.toISOString(),
+          lastModEndDate: endDate.toISOString(),
+          totalResults: nvdPageResult.totalResults,
+          nextStartIndex: nvdPageResult.nextStartIndex,
+          truncated: nvdPageResult.truncated,
+        },
         recordsFetched: nvdItems.length,
         recordsUpserted: upserted,
         finishedAt: new Date(),
@@ -231,6 +276,8 @@ export async function runCveSync(options?: {
     return {
       runId: runRow.id,
       fetched: nvdItems.length,
+      totalAvailable: nvdPageResult.totalResults,
+      truncated: nvdPageResult.truncated,
       upserted,
       alertsCreated,
       emailSent: emailResult.sent,

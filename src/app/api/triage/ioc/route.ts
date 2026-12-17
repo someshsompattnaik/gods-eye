@@ -6,6 +6,7 @@ import { getDb, iocs, isDatabaseConfigured } from "@/db";
 import { requireApiSession } from "@/lib/security/auth-helpers";
 import { resolveAllKeysForUser } from "@/lib/storage/user-store";
 import { getQuotaUsage, incrementQuota } from "@/lib/cache/redis";
+import { analyzeHostWithPsl } from "@/lib/security/ip-guard";
 
 const IocLookupSchema = z.object({
   kind: z.enum(["domain", "hostname", "hashes"]),
@@ -51,7 +52,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid lookup payload" }, { status: 400 });
   }
 
-  const keys = await resolveAllKeysForUser(session.userId);
+  const keys = session.isGuest
+    ? ({} as Awaited<ReturnType<typeof resolveAllKeysForUser>>)
+    : await resolveAllKeysForUser(session.userId);
 
   if (parsed.data.kind === "domain" || parsed.data.kind === "hostname") {
     const host = normalizeHost(parsed.data.value);
@@ -115,10 +118,13 @@ export async function POST(request: Request) {
           : Promise.resolve(null),
       ]);
 
+    const psl = analyzeHostWithPsl(host);
+
     return NextResponse.json({
       ok: true,
       kind: parsed.data.kind,
       value: host,
+      psl,
       dns: {
         a: aRes,
         aaaa: aaaaRes,

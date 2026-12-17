@@ -12,7 +12,7 @@ function safeCompareToken(provided: string | null | undefined, expected: string 
 }
 
 export async function requireApiSession(): Promise<
-  | { ok: true; userId: string; actor: string; email: string }
+  | { ok: true; userId: string; actor: string; email: string; role: string; isGuest: boolean }
   | { ok: false; response: NextResponse }
 > {
   const session = await auth();
@@ -23,12 +23,35 @@ export async function requireApiSession(): Promise<
       response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
     };
   }
+  const role =
+    (session.user as { role?: string }).role ||
+    (userId === "guest-demo" ? "guest" : "analyst");
   return {
     ok: true,
     userId,
     actor: session.user.name || session.user.email || "operator",
     email: session.user.email || "",
+    role,
+    isGuest: role === "guest" || userId === "guest-demo",
   };
+}
+
+export async function requireNonGuestSession() {
+  const session = await requireApiSession();
+  if (!session.ok) return session;
+  if (session.isGuest) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        {
+          error:
+            "Guest demo is read-only. Create a free account to save changes, keys, or syncs.",
+        },
+        { status: 403 }
+      ),
+    };
+  }
+  return session;
 }
 
 export function verifyCronBearer(request: Request): boolean {

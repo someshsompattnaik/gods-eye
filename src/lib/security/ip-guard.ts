@@ -1,4 +1,5 @@
 import net from "node:net";
+import { parse as parseDomain } from "tldts";
 
 export interface IpValidationResult {
   valid: boolean;
@@ -128,60 +129,132 @@ export function isValidCidr(input: string): boolean {
   return ver === 4 ? prefix >= 0 && prefix <= 32 : prefix >= 0 && prefix <= 128;
 }
 
-const MULTI_PART_TLDS = new Set([
-  "co.uk",
-  "org.uk",
-  "ac.uk",
-  "co.jp",
-  "com.au",
-  "com.br",
-  "com.tr",
-  "co.in",
-  "co.za",
-  "co.vu",
-  "ru.com",
-  "cn.com",
-  "gr.com",
-  "sa.com",
-  "pages.dev",
+// Multi-tenant hosting, dynamic DNS, and URL-shortener roots that must never
+// be exported into blanket root-domain blocklists.
+const SHARED_HOSTING_ROOTS = new Set([
+  "weebly.com",
   "blogspot.com",
+  "wordpress.com",
+  "wixsite.com",
+  "webflow.io",
+  "pages.dev",
+  "workers.dev",
+  "github.io",
+  "gitlab.io",
+  "gitbook.io",
   "herokuapp.com",
+  "vercel.app",
+  "netlify.app",
+  "appspot.com",
+  "firebaseapp.com",
+  "firebaseio.com",
+  "web.app",
   "duckdns.org",
   "ddns.net",
   "no-ip.org",
   "zapto.org",
   "b-cdn.net",
-  "firebaseio.com",
-  "github.io",
   "glitch.me",
-  "weebly.com",
   "pantheonsite.io",
+  "000webhostapp.com",
+  "repl.co",
+  "fly.dev",
+  "azurewebsites.net",
+  "cloudfront.net",
+  "amazonaws.com",
+  "googleusercontent.com",
+  "ngrok.io",
+  "ngrok-free.app",
+  "trycloudflare.com",
+  "bit.ly",
+  "tinyurl.com",
+  "t.co",
+  "docs.google.com",
+  "sites.google.com",
+  "drive.google.com",
+  "google.com",
+  "microsoft.com",
+  "github.com",
 ]);
 
-export function classifyDomainOrHostname(rawHost: string): "domain" | "hostname" | null {
-  const host = rawHost.trim().toLowerCase().replace(/\.$/, "");
-  if (!host || net.isIP(host) !== 0) return null;
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) && !host.includes("xn--")) return null;
-  const labels = host.split(".").filter(Boolean);
-  if (labels.length < 2) return null;
-  if (labels.length === 2) return "domain";
-  const lastTwo = `${labels[labels.length - 2]}.${labels[labels.length - 1]}`;
-  if (MULTI_PART_TLDS.has(lastTwo) && labels.length === 3) {
-    if (
-      lastTwo === "duckdns.org" ||
-      lastTwo === "ddns.net" ||
-      lastTwo === "no-ip.org" ||
-      lastTwo === "zapto.org" ||
-      lastTwo === "blogspot.com" ||
-      lastTwo === "herokuapp.com" ||
-      lastTwo === "pages.dev" ||
-      lastTwo === "b-cdn.net" ||
-      lastTwo === "github.io" ||
-      lastTwo === "glitch.me"
-    ) {
-      return "hostname";
-    }
-    return "domain";
+export interface HostPslAnalysis {
+  valid: boolean;
+  host: string;
+  classification: "domain" | "hostname" | null;
+  rootDomain: string | null;
+  publicSuffix: string | null;
+  isSharedHostingRoot: boolean;
+  isSharedHostingSubdomain: boolean;
+  safeForDomainBlocklist: boolean;
+}
+
+export function analyzeHostWithPsl(rawHost: string): HostPslAnalysis {
+  const host = rawHost.trim().toLowerCase().replaceAll("[.]", ".").replace(/\.$/, "");
+  if (
+    !host ||
+    net.isIP(host) !== 0 ||
+    host === "localhost" ||
+    host.endsWith(".local") ||
+    (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) && !host.includes("xn--"))
+  ) {
+    return {
+      valid: false,
+      host,
+      classification: null,
+      rootDomain: null,
+      publicSuffix: null,
+      isSharedHostingRoot: false,
+      isSharedHostingSubdomain: false,
+      safeForDomainBlocklist: false,
+    };
   }
-  return "hostname";
+
+  // ICANN Public Suffix List separates true registrable domains (e.g. evil.co.uk)
+  // from subdomains/hostnames on shared hosts (e.g. xfinityecure.weebly.com -> root weebly.com).
+  const icann = parseDomain(host, { allowPrivateDomains: false });
+  if (!icann.isIcann || !icann.domain) {
+    return {
+      valid: false,
+      host,
+      classification: null,
+      rootDomain: null,
+      publicSuffix: icann.publicSuffix ?? null,
+      isSharedHostingRoot: false,
+      isSharedHostingSubdomain: false,
+      safeForDomainBlocklist: false,
+    };
+  }
+
+  // Also check PSL private suffixes (blogspot.com, pages.dev, github.io, etc.)
+  const priv = parseDomain(host, { allowPrivateDomains: true });
+  const rootDomain = icann.domain;
+  const hasSubdomain = Boolean(icann.subdomain && icann.subdomain.length > 0);
+  const rootIsPrivateSuffix =
+    Boolean(priv.isPrivate) ||
+    SHARED_HOSTING_ROOTS.has(rootDomain) ||
+    SHARED_HOSTING_ROOTS.has(host);
+
+  const classification: "domain" | "hostname" = hasSubdomain ? "hostname" : "domain";
+  const isSharedHostingRoot = !hasSubdomain && rootIsPrivateSuffix;
+  const isSharedHostingSubdomain = hasSubdomain && rootIsPrivateSuffix;
+
+  return {
+    valid: true,
+    host,
+    classification,
+    rootDomain,
+    publicSuffix: icann.publicSuffix ?? null,
+    isSharedHostingRoot,
+    isSharedHostingSubdomain,
+    safeForDomainBlocklist: classification === "domain" && !isSharedHostingRoot,
+  };
+}
+
+export function classifyDomainOrHostname(rawHost: string): "domain" | "hostname" | null {
+  return analyzeHostWithPsl(rawHost).classification;
+}
+
+export function isSharedHostingDomain(rawHost: string): boolean {
+  const analysis = analyzeHostWithPsl(rawHost);
+  return analysis.isSharedHostingRoot || analysis.isSharedHostingSubdomain;
 }

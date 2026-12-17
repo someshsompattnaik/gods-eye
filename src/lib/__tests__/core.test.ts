@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  analyzeHostWithPsl,
   classifyDomainOrHostname,
   extractUniqueIps,
   isValidCidr,
@@ -18,6 +19,8 @@ import {
   verifyPassword,
 } from "../security/crypto";
 import { buildIocsExcelBuffer, defangIndicator } from "../export/excel";
+import { buildCveAdvisoryDocxBuffer } from "../export/word";
+import { resolveHashPresentation } from "../utils";
 
 test("IP guard blocks RFC1918, loopback, metadata, and IPv4-mapped private IPs", () => {
   const priv = validateAndClassifyIp("10.12.4.5");
@@ -122,6 +125,32 @@ test("IP risk engine classifies local IOC hits as malicious and GreyNoise RIOT a
   assert.equal(mal.verdict, "malicious");
   assert.equal(mal.riskScore, 100);
 
+  const malBreakdownTest = computeIpRiskVerdict({
+    localIocCount: 1,
+    maxLocalConfidence: 100,
+    localIocSources: ["threatfox"],
+    abuseConfidenceScore: 0,
+    abuseTotalReports: 0,
+    abuseAvailable: true,
+    vtMalicious: 0,
+    vtSuspicious: 0,
+    internetDbVulnCount: 0,
+    kevMatchedCount: 0,
+    otxPulseCount: 0,
+    greyNoiseRiot: false,
+    greyNoiseScanner: false,
+  });
+  assert.equal(malBreakdownTest.riskScore, 65);
+  assert.equal(malBreakdownTest.verdict, "malicious");
+  assert.equal(
+    malBreakdownTest.scoreBreakdown.find((b) => b.source === "local_feeds")?.points,
+    65
+  );
+  assert.equal(
+    malBreakdownTest.scoreBreakdown.find((b) => b.source === "abuseipdb")?.points,
+    0
+  );
+
   const riot = computeIpRiskVerdict({
     localIocCount: 0,
     maxLocalConfidence: 0,
@@ -155,11 +184,31 @@ test("Password scrypt hashing and AES-256-GCM API key vault round-trip cleanly",
   assert.notEqual(rawToken, tokenHash);
 });
 
-test("Domain vs Hostname classification, defanging, and multi-sheet Excel export work cleanly", async () => {
+test("Domain vs Hostname PSL classification, export safety, defanging, and Excel export work cleanly", async () => {
   assert.equal(classifyDomainOrHostname("ndzeywcp.info"), "domain");
+  assert.equal(classifyDomainOrHostname("evil.co.uk"), "domain");
   assert.equal(classifyDomainOrHostname("giris.xn--trbnanc-pya4b.ml"), "hostname");
   assert.equal(classifyDomainOrHostname("test.duckdns.org"), "hostname");
+
+  // xfinityecure.weebly.com must classify as hostname (not root domain) and blocklist export must not block weebly.com
+  const weeblySub = analyzeHostWithPsl("xfinityecure[.]weebly[.]com");
+  assert.equal(weeblySub.classification, "hostname");
+  assert.equal(weeblySub.rootDomain, "weebly.com");
+  assert.equal(weeblySub.isSharedHostingSubdomain, true);
+  assert.equal(weeblySub.safeForDomainBlocklist, false);
+
+  const weeblyRoot = analyzeHostWithPsl("weebly.com");
+  assert.equal(weeblyRoot.isSharedHostingRoot, true);
+  assert.equal(weeblyRoot.safeForDomainBlocklist, false);
+
+  const cleanDomain = analyzeHostWithPsl("ndzeywcp.info");
+  assert.equal(cleanDomain.safeForDomainBlocklist, true);
+
   assert.equal(defangIndicator("195.178.110.218"), "195[.]178[.]110[.]218");
+  assert.equal(
+    defangIndicator("https://xfinityecure.weebly.com/login"),
+    "hxxps://xfinityecure[.]weebly[.]com/login"
+  );
 
   const buf = await buildIocsExcelBuffer({
     section: "all",
@@ -217,4 +266,70 @@ test("Domain vs Hostname classification, defanging, and multi-sheet Excel export
   });
   assert.ok(buf.byteLength > 2000);
   assert.equal(buf.subarray(0, 2).toString("utf8"), "PK");
+
+  // Bare extension descriptions like "exe" / "zip" must be separated into fileType
+  const bareExt = resolveHashPresentation({
+    malwareFamily: null,
+    threatType: "malware_sample",
+    metadata: { description: "exe", fileName: "dropper.exe" },
+  });
+  assert.equal(bareExt.malwareLabel, "Unclassified Malware");
+  assert.equal(bareExt.fileType, "exe");
+
+  const withFamily = resolveHashPresentation({
+    malwareFamily: "Mirai",
+    threatType: "malware_sample",
+    metadata: { description: "Mirai (elf)", fileType: "elf", fileName: "bot.elf" },
+  });
+  assert.equal(withFamily.malwareLabel, "Mirai");
+  assert.equal(withFamily.fileType, "elf");
+
+  const docxBuf = await buildCveAdvisoryDocxBuffer({
+    cveId: "CVE-2026-142748",
+    title: ".NET Framework Remote Code Execution Vulnerability",
+    severity: "CRITICAL",
+    cvssScore: 9.8,
+    cvssVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    epssScore: 0.998,
+    epssPercentile: 0.999,
+    priorityScore: 99.2,
+    isKev: true,
+    kevDateAdded: "2026-12-09",
+    kevDueDate: "2026-12-12",
+    kevRansomware: true,
+    publishedAt: "2026-12-08T00:00:00.000Z",
+    lastModifiedAt: "2026-12-17T00:00:00.000Z",
+    overview: "Active exploitation of .NET / IIS vulnerability.",
+    targetAudience: "Administrators running Windows Server and IIS.",
+    vulnerabilityInfo: {
+      cve: "CVE-2026-142748",
+      name: "NemesIIS",
+      component: "Microsoft .NET Framework / IIS",
+      cweSummary: "CWE-94 (Code Injection)",
+      attackSurface: "Network / Remote · Unauthenticated (PR:N)",
+      notes: "CISA KEV Actively Exploited",
+    },
+    impactedAreas: ["Internet-facing IIS deployments"],
+    risksInvolved: ["Unauthenticated remote code execution"],
+    affectedVersions: [
+      {
+        productName: "Microsoft .NET Framework 3.5 AND 4.8",
+        affectedVersion: "Prior to fixed build",
+        securityUpdate: "KB5137287 — Fixed build 2.0.50727.9192",
+      },
+    ],
+    patchedSummary: "Apply KB5137287 and reboot affected servers.",
+    threatDescription: {
+      summary: "Code injection flaw in .NET Framework.",
+      reconAndHarvesting: "Inspect w3wp.exe spawning cmd.exe or powershell.exe.",
+      payloadAndPersistence: "Watch for ASP.NET web shells and unauthorized accounts.",
+    },
+    remediationSteps: [
+      { title: "Apply security updates", detail: "Install KB5137287 immediately." },
+    ],
+    references: [{ url: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748" }],
+    enrichmentSources: ["NVD 2.0", "CISA KEV", "Microsoft MSRC"],
+  });
+  assert.ok(docxBuf.byteLength > 4000);
+  assert.equal(docxBuf.subarray(0, 2).toString("utf8"), "PK");
 });

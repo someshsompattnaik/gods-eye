@@ -150,6 +150,7 @@ export interface IocMetadata {
   sha1?: string | null;
   sha256?: string | null;
   fileName?: string | null;
+  fileType?: string | null;
   description?: string | null;
 }
 

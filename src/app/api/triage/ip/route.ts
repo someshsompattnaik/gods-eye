@@ -21,8 +21,12 @@ export async function GET() {
   const session = await requireApiSession();
   if (!session.ok) return session.response;
 
-  if (!isDatabaseConfigured()) {
-    return NextResponse.json({ history: [], dbConfigured: false });
+  if (session.isGuest || !isDatabaseConfigured()) {
+    return NextResponse.json({
+      history: [],
+      isGuest: session.isGuest,
+      dbConfigured: isDatabaseConfigured(),
+    });
   }
 
   const db = getDb();
@@ -59,12 +63,13 @@ export async function POST(request: Request) {
 
     if ("ip" in parsed.data) {
       const report = await triageSingleIp(parsed.data.ip, {
-        deepCheck: parsed.data.deepCheck,
+        deepCheck: session.isGuest ? false : parsed.data.deepCheck,
         forceRefresh: parsed.data.forceRefresh,
-        userId: session.userId,
+        userId: session.isGuest ? undefined : session.userId,
+        guestMode: session.isGuest,
       });
 
-      if (isDatabaseConfigured()) {
+      if (isDatabaseConfigured() && !session.isGuest) {
         const db = getDb();
         await db
           .insert(auditLogs)
@@ -91,7 +96,13 @@ export async function POST(request: Request) {
 
     // Bulk mode runs Tier-1 only to protect VirusTotal and GreyNoise quotas
     const settled = await Promise.allSettled(
-      ips.map((ip) => triageSingleIp(ip, { deepCheck: false, userId: session.userId }))
+      ips.map((ip) =>
+        triageSingleIp(ip, {
+          deepCheck: false,
+          userId: session.isGuest ? undefined : session.userId,
+          guestMode: session.isGuest,
+        })
+      )
     );
 
     const reports = settled

@@ -20,7 +20,9 @@ export async function GET() {
 
   const [quotas, keySummaries] = await Promise.all([
     getAllQuotaUsages(),
-    listUserApiKeySummaries(session.userId),
+    session.isGuest
+      ? Promise.resolve([])
+      : listUserApiKeySummaries(session.userId),
   ]);
 
   const keyMap = Object.fromEntries(keySummaries.map((k) => [k.provider, k.configured]));
@@ -78,45 +80,52 @@ export async function GET() {
       .from(cves)
       .where(eq(cves.severity, "CRITICAL")),
     db.select({ count: sql<number>`count(*)::int` }).from(cves).where(eq(cves.isKev, true)),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(cveAlerts)
-      .innerJoin(watchlists, eq(cveAlerts.watchlistId, watchlists.id))
-      .where(and(eq(watchlists.userId, session.userId), eq(cveAlerts.status, "new"))),
+    session.isGuest
+      ? Promise.resolve([{ count: 0 }])
+      : db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(cveAlerts)
+          .innerJoin(watchlists, eq(cveAlerts.watchlistId, watchlists.id))
+          .where(and(eq(watchlists.userId, session.userId), eq(cveAlerts.status, "new"))),
     db.select({ count: sql<number>`count(*)::int` }).from(iocs).where(eq(iocs.isActive, true)),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(ipEnrichments)
-      .where(
-        and(
-          eq(ipEnrichments.userId, session.userId),
-          gte(ipEnrichments.updatedAt, since7d)
-        )
-      ),
+    session.isGuest
+      ? Promise.resolve([{ count: 0 }])
+      : db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(ipEnrichments)
+          .where(
+            and(
+              eq(ipEnrichments.userId, session.userId),
+              gte(ipEnrichments.updatedAt, since7d)
+            )
+          ),
     db
       .select()
       .from(cves)
       .orderBy(desc(cves.priorityScore), desc(cves.publishedAt))
       .limit(8),
-    db
-      .select({
-        ip: ipEnrichments.ip,
-        riskScore: ipEnrichments.riskScore,
-        verdict: ipEnrichments.verdict,
-        updatedAt: ipEnrichments.updatedAt,
-        matchedIocs: ipEnrichments.matchedIocs,
-        matchedCves: ipEnrichments.matchedCves,
-      })
-      .from(ipEnrichments)
-      .where(eq(ipEnrichments.userId, session.userId))
-      .orderBy(desc(ipEnrichments.updatedAt))
-      .limit(6),
+    session.isGuest
+      ? Promise.resolve([])
+      : db
+          .select({
+            ip: ipEnrichments.ip,
+            riskScore: ipEnrichments.riskScore,
+            verdict: ipEnrichments.verdict,
+            updatedAt: ipEnrichments.updatedAt,
+            matchedIocs: ipEnrichments.matchedIocs,
+            matchedCves: ipEnrichments.matchedCves,
+          })
+          .from(ipEnrichments)
+          .where(eq(ipEnrichments.userId, session.userId))
+          .orderBy(desc(ipEnrichments.updatedAt))
+          .limit(6),
     db.select().from(syncRuns).orderBy(desc(syncRuns.startedAt)).limit(8),
   ]);
 
   return NextResponse.json({
     dbConfigured: true,
-    user: { name: session.actor, email: session.email },
+    isGuest: session.isGuest,
+    user: { name: session.actor, email: session.email, role: session.role },
     services,
     quotas,
     stats: {

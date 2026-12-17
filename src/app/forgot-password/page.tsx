@@ -44,7 +44,7 @@ export default function ForgotPasswordPage() {
         <div className="rounded-2xl border border-slate-800 bg-[#080e1c] p-8 shadow-2xl">
           <Link
             href="/login"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white mb-5"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white mb-5"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Log In
@@ -54,7 +54,7 @@ export default function ForgotPasswordPage() {
             <Eye className="h-6 w-6 text-sky-400" />
             <div>
               <h1 className="text-lg font-bold text-white">Reset Password</h1>
-              <p className="text-xs text-slate-400">GOD&apos;S Eye Account Recovery</p>
+              <p className="text-xs text-slate-300">GOD&apos;S Eye Account Recovery</p>
             </div>
           </div>
 
@@ -69,7 +69,7 @@ export default function ForgotPasswordPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="you@example.com"
-                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -106,7 +106,7 @@ export default function ForgotPasswordPage() {
           </form>
         </div>
 
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-xs text-slate-300">
           Made With Love By Somesh Som Pattnaik
         </p>
       </div>

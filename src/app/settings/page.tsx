@@ -221,7 +221,7 @@ export default function SettingsPage() {
           <div className="font-semibold text-white">
             Encrypted Personal Key Vault (AES-256-GCM)
           </div>
-          <p className="text-slate-400 leading-relaxed">
+          <p className="text-slate-300 leading-relaxed">
             Your API keys are encrypted server-side with AES-256-GCM before storage and are never
             sent back to the browser in plaintext.
           </p>
@@ -251,7 +251,7 @@ export default function SettingsPage() {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-white">{meta.name}</span>
-                        <span className="text-[11px] text-slate-400 font-mono">{meta.tier}</span>
+                        <span className="text-[11px] text-slate-300 font-mono">{meta.tier}</span>
                       </div>
                     </div>
 
@@ -262,7 +262,7 @@ export default function SettingsPage() {
                           {summary?.source === "user" ? "Vault" : "Env"} {summary?.hint}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/70 px-2.5 py-0.5 text-[11px] font-mono text-slate-400">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/70 px-2.5 py-0.5 text-[11px] font-mono text-slate-300">
                           <XCircle className="h-3 w-3" />
                           Not Set
                         </span>
@@ -290,7 +290,7 @@ export default function SettingsPage() {
                           ? `Enter new key to replace (${summary?.hint})`
                           : meta.placeholder
                       }
-                      className="flex-1 rounded-lg border border-slate-700 bg-[#070d1c] px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                      className="flex-1 rounded-lg border border-slate-700 bg-[#070d1c] px-3 py-2 text-xs font-mono text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
                     />
                     <div className="flex items-center gap-2">
                       <button
@@ -310,7 +310,7 @@ export default function SettingsPage() {
                           disabled={savingProvider === meta.id}
                           onClick={() => removeKey(meta.id)}
                           title="Remove from your vault"
-                          className="rounded-lg border border-slate-700 p-2 text-slate-400 hover:border-rose-500/50 hover:text-rose-400"
+                          className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:border-rose-500/50 hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -334,7 +334,7 @@ export default function SettingsPage() {
                   <div key={q.provider}>
                     <div className="flex justify-between text-xs mb-1">
                       <span className="text-slate-200">{q.label}</span>
-                      <span className="font-mono text-slate-400">
+                      <span className="font-mono text-slate-300">
                         {q.used} / {q.limit} ({q.remaining} left)
                       </span>
                     </div>
@@ -375,7 +375,7 @@ export default function SettingsPage() {
           <div className="rounded-xl border border-slate-800 bg-[#070d1c] p-5 space-y-3">
             <h2 className="text-sm font-semibold text-white">Recent Cron &amp; Sync Runs</h2>
             {(data?.recentRuns ?? []).length === 0 ? (
-              <p className="text-xs text-slate-500">No sync runs logged yet.</p>
+              <p className="text-xs text-slate-300">No sync runs logged yet.</p>
             ) : (
               <div className="space-y-2">
                 {data!.recentRuns.map((run) => (
@@ -397,7 +397,7 @@ export default function SettingsPage() {
                         {run.status} · {run.recordsUpserted} upserted
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-300">
                       {formatRelativeDate(run.startedAt)}
                       {run.errorSummary ? ` — ${run.errorSummary}` : ""}
                     </div>

@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, iocs, isDatabaseConfigured } from "@/db";
-import { requireApiSession } from "@/lib/security/auth-helpers";
-import { isValidCidr, validateAndClassifyIp } from "@/lib/security/ip-guard";
+import { requireApiSession, requireNonGuestSession } from "@/lib/security/auth-helpers";
+import { analyzeHostWithPsl, isValidCidr, validateAndClassifyIp } from "@/lib/security/ip-guard";
 
 const ManualIocSchema = z.object({
   iocType: z.enum(["ip", "cidr", "domain", "hostname", "url", "sha256", "sha1", "md5"]),
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       items: [],
       total: 0,
-      sectionCounts: { ip: 0, domain: 0, hostname: 0, hashes: 0 },
+      sectionCounts: { ip: 0, domain: 0, hostname: 0, hashes: 0, url: 0, cidr: 0, totalActive: 0 },
       dbConfigured: false,
     });
   }
@@ -85,11 +85,15 @@ export async function GET(request: Request) {
   ]);
 
   const byType = Object.fromEntries(groupedCounts.map((r) => [r.iocType, r.count]));
+  const totalActive = groupedCounts.reduce((sum, r) => sum + r.count, 0);
   const sectionCounts = {
     ip: byType.ip ?? 0,
     domain: byType.domain ?? 0,
     hostname: byType.hostname ?? 0,
     hashes: (byType.sha256 ?? 0) + (byType.sha1 ?? 0) + (byType.md5 ?? 0),
+    url: byType.url ?? 0,
+    cidr: byType.cidr ?? 0,
+    totalActive,
   };
 
   return NextResponse.json({
@@ -103,7 +107,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const session = await requireApiSession();
+  const session = await requireNonGuestSession();
   if (!session.ok) return session.response;
 
   if (!isDatabaseConfigured()) {
@@ -116,6 +120,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid IOC", issues: parsed.error.issues }, { status: 400 });
   }
 
+  let normalizedType = parsed.data.iocType;
   let normalizedValue = parsed.data.value.trim();
   let ipNet: string | null = null;
 
@@ -131,9 +136,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid CIDR block" }, { status: 400 });
     }
     ipNet = normalizedValue;
+  } else if (parsed.data.iocType === "domain" || parsed.data.iocType === "hostname") {
+    const psl = analyzeHostWithPsl(normalizedValue);
+    if (!psl.valid || !psl.classification) {
+      return NextResponse.json({ error: "Enter a valid domain or hostname" }, { status: 400 });
+    }
+    if (psl.isSharedHostingRoot) {
+      return NextResponse.json(
+        { error: `${psl.host} is a shared-hosting platform root; block the specific subdomain/URL instead.` },
+        { status: 400 }
+      );
+    }
+    normalizedType = psl.classification;
+    normalizedValue = psl.host;
   } else if (
-    parsed.data.iocType === "domain" ||
-    parsed.data.iocType === "hostname" ||
     parsed.data.iocType === "sha256" ||
     parsed.data.iocType === "sha1" ||
     parsed.data.iocType === "md5"
@@ -145,7 +161,7 @@ export async function POST(request: Request) {
   const [inserted] = await db
     .insert(iocs)
     .values({
-      iocType: parsed.data.iocType,
+      iocType: normalizedType,
       value: normalizedValue,
       ipNet,
       source: "manual",
@@ -155,9 +171,9 @@ export async function POST(request: Request) {
       tags: parsed.data.tags,
       metadata: {
         description: parsed.data.malwareFamily || parsed.data.threatType,
-        ...(parsed.data.iocType === "sha256" ? { sha256: normalizedValue } : {}),
-        ...(parsed.data.iocType === "sha1" ? { sha1: normalizedValue } : {}),
-        ...(parsed.data.iocType === "md5" ? { md5: normalizedValue } : {}),
+        ...(normalizedType === "sha256" ? { sha256: normalizedValue } : {}),
+        ...(normalizedType === "sha1" ? { sha1: normalizedValue } : {}),
+        ...(normalizedType === "md5" ? { md5: normalizedValue } : {}),
       },
       firstSeen: new Date(),
       isActive: true,

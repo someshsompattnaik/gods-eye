@@ -66,7 +66,7 @@ export default function RegisterPage() {
         <div className="rounded-2xl border border-slate-800 bg-[#080e1c] p-8 shadow-2xl">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white mb-5"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white mb-5"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back
@@ -76,7 +76,7 @@ export default function RegisterPage() {
             <Eye className="h-6 w-6 text-sky-400" />
             <div>
               <h1 className="text-lg font-bold text-white">GOD&apos;S Eye</h1>
-              <p className="text-xs text-slate-400">Create your account</p>
+              <p className="text-xs text-slate-300">Create your account</p>
             </div>
           </div>
 
@@ -92,7 +92,7 @@ export default function RegisterPage() {
                 required
                 minLength={2}
                 placeholder="Somesh Pattnaik"
-                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -106,7 +106,7 @@ export default function RegisterPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="you@example.com"
-                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -119,7 +119,7 @@ export default function RegisterPage() {
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
                 placeholder="+91 ... or @handle"
-                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -134,7 +134,7 @@ export default function RegisterPage() {
                 required
                 minLength={8}
                 placeholder="Create a strong password"
-                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -149,7 +149,7 @@ export default function RegisterPage() {
                 required
                 minLength={8}
                 placeholder="Repeat password"
-                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -169,7 +169,7 @@ export default function RegisterPage() {
             </button>
           </form>
 
-          <div className="mt-5 border-t border-slate-800 pt-4 flex items-center justify-between text-xs text-slate-400">
+          <div className="mt-5 border-t border-slate-800 pt-4 flex items-center justify-between text-xs text-slate-300">
             <span>Already have an account?</span>
             <Link href="/login" className="text-sky-400 font-semibold hover:underline">
               Log In
@@ -177,7 +177,7 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-xs text-slate-300">
           Made With Love By Somesh Som Pattnaik
         </p>
       </div>

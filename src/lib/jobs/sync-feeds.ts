@@ -1,6 +1,7 @@
 import "server-only";
-import { eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { getDb, iocs, syncRuns } from "@/db";
+import { analyzeHostWithPsl } from "@/lib/security/ip-guard";
 import {
   fetchBlocklistDeSshIps,
   fetchCinsScoreIps,
@@ -126,6 +127,62 @@ export async function runThreatFeedSync(options?: { userId?: string }): Promise<
     .update(iocs)
     .set({ isActive: false })
     .where(lt(iocs.expiresAt, new Date()));
+
+  // Reclassify legacy domain/hostname rows using the Public Suffix List so
+  // shared-hosting subdomains (e.g. *.weebly.com) move from domains -> hostnames.
+  const existingHosts = await db
+    .select({
+      id: iocs.id,
+      iocType: iocs.iocType,
+      value: iocs.value,
+      source: iocs.source,
+    })
+    .from(iocs)
+    .where(and(eq(iocs.isActive, true), inArray(iocs.iocType, ["domain", "hostname"])));
+
+  const deactivateIds: string[] = [];
+  const reclassifyIdsToHostname: Array<{ id: string; value: string; source: string }> = [];
+  const reclassifyIdsToDomain: Array<{ id: string; value: string; source: string }> = [];
+
+  for (const row of existingHosts) {
+    const psl = analyzeHostWithPsl(row.value);
+    if (!psl.valid || !psl.classification || psl.isSharedHostingRoot) {
+      deactivateIds.push(row.id);
+      continue;
+    }
+    if (row.iocType !== psl.classification) {
+      if (psl.classification === "hostname") {
+        reclassifyIdsToHostname.push({ id: row.id, value: psl.host, source: row.source });
+      } else {
+        reclassifyIdsToDomain.push({ id: row.id, value: psl.host, source: row.source });
+      }
+    }
+  }
+
+  if (deactivateIds.length > 0) {
+    await db.update(iocs).set({ isActive: false }).where(inArray(iocs.id, deactivateIds));
+  }
+
+  for (const item of reclassifyIdsToHostname) {
+    await db
+      .update(iocs)
+      .set({ iocType: "hostname", updatedAt: new Date() })
+      .where(eq(iocs.id, item.id))
+      .catch(async () => {
+        // Unique conflict means the properly classified hostname row already exists; deactivate stale domain row
+        await db.update(iocs).set({ isActive: false }).where(eq(iocs.id, item.id));
+      });
+  }
+
+  for (const item of reclassifyIdsToDomain) {
+    await db
+      .update(iocs)
+      .set({ iocType: "domain", updatedAt: new Date() })
+      .where(eq(iocs.id, item.id))
+      .catch(async () => {
+        await db.update(iocs).set({ isActive: false }).where(eq(iocs.id, item.id));
+      });
+  }
 
   const finalStatus = errors.length === 0 ? "success" : upserted > 0 ? "partial" : "failed";
   await db

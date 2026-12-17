@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb, iocs, isDatabaseConfigured } from "@/db";
 import { requireApiSession, verifyFeedExportToken } from "@/lib/security/auth-helpers";
+import { analyzeHostWithPsl } from "@/lib/security/ip-guard";
 import { buildIocsExcelBuffer, type ExcelSection } from "@/lib/export/excel";
 
 export async function GET(request: Request) {
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
           .from(iocs)
           .where(and(eq(iocs.isActive, true), eq(iocs.iocType, "domain")))
           .orderBy(desc(iocs.confidence), desc(iocs.firstSeen))
-          .limit(limit)
+          .limit(Math.min(2000, limit * 2))
       : Promise.resolve([]),
     section === "all" || section === "hostname"
       ? db
@@ -79,11 +80,17 @@ export async function GET(request: Request) {
       : Promise.resolve([]),
   ]);
 
+  // Prevent shared-hosting platforms (e.g. weebly.com, pages.dev) or misclassified
+  // subdomains from appearing in the root-domain export sheet.
+  const safeDomainRows = domainRows
+    .filter((r) => analyzeHostWithPsl(r.value).safeForDomainBlocklist)
+    .slice(0, limit);
+
   const buffer = await buildIocsExcelBuffer({
     section,
     defang,
     ipv4Rows,
-    domainRows,
+    domainRows: safeDomainRows,
     hostnameRows,
     hashRows,
   });

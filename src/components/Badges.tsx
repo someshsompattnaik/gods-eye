@@ -10,7 +10,7 @@ export function SeverityBadge({ severity }: { severity: string }) {
     MEDIUM: "bg-amber-500/15 text-amber-300 border-amber-500/40",
     LOW: "bg-sky-500/15 text-sky-300 border-sky-500/40",
     NONE: "bg-slate-700/40 text-slate-300 border-slate-600/40",
-    UNKNOWN: "bg-slate-800 text-slate-400 border-slate-700",
+    UNKNOWN: "bg-slate-800 text-slate-300 border-slate-700",
   };
   return (
     <span
@@ -32,7 +32,7 @@ export function VerdictBadge({ verdict }: { verdict: string }) {
     noise: "bg-purple-500/15 text-purple-300 border-purple-500/40",
     benign: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
     private: "bg-slate-700/50 text-slate-300 border-slate-600",
-    unknown: "bg-slate-800 text-slate-400 border-slate-700",
+    unknown: "bg-slate-800 text-slate-300 border-slate-700",
   };
   return (
     <span

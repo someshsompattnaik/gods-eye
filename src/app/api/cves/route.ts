@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, gte, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, cves, auditLogs, isDatabaseConfigured } from "@/db";
-import { requireApiSession } from "@/lib/security/auth-helpers";
+import { requireApiSession, requireNonGuestSession } from "@/lib/security/auth-helpers";
 
 const PatchCveSchema = z.object({
   cveId: z.string().regex(/^CVE-\d{4}-\d{4,}$/i),
@@ -88,7 +88,7 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const session = await requireApiSession();
+  const session = await requireNonGuestSession();
   if (!session.ok) return session.response;
 
   if (!isDatabaseConfigured()) {
