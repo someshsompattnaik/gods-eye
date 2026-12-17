@@ -65,8 +65,9 @@ export async function sendPasswordResetEmail(options: {
   to: string;
   name: string;
   resetUrl: string;
+  resendApiKey?: string | null;
 }): Promise<{ sent: boolean; reason?: string }> {
-  const { apiKey, from } = resolveResendConfig();
+  const { apiKey, from } = resolveResendConfig(options.resendApiKey);
   if (!apiKey) {
     return { sent: false, reason: "RESEND_API_KEY is not configured" };
   }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createPasswordResetToken } from "@/lib/storage/user-store";
+import { createPasswordResetToken, resolveUserProviderKey } from "@/lib/storage/user-store";
 import { sendPasswordResetEmail } from "@/lib/notify/alerts";
 
 const ForgotSchema = z.object({
@@ -29,18 +29,23 @@ export async function POST(request: Request) {
 
     const origin = new URL(request.url).origin;
     const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(created.rawToken)}`;
+    const userResendKey = await resolveUserProviderKey(created.user.id, "resend");
     const emailRes = await sendPasswordResetEmail({
       to: created.user.email,
       name: created.user.name,
       resetUrl,
+      resendApiKey: userResendKey,
     });
 
+    const isMissingKey = emailRes.reason?.includes("not configured");
     return NextResponse.json({
       ok: true,
       emailSent: emailRes.sent,
       message: emailRes.sent
         ? "Password reset link sent to your email."
-        : "Reset link generated (Resend email key is not configured yet).",
+        : isMissingKey
+        ? "Reset link generated (Resend email key is not configured yet)."
+        : `Reset link generated, but Resend could not send email: ${emailRes.reason || "Unknown error"}`,
       ...(process.env.NODE_ENV !== "production" && !emailRes.sent
         ? { devResetUrl: resetUrl }
         : {}),
