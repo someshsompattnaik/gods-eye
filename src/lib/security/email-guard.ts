@@ -150,7 +150,7 @@ export async function validateRegistrableEmail(
     return {
       valid: false,
       normalized,
-      reason: `Placeholder or reserved domain (${rootDomain}) is not allowed.`,
+      reason: `Please use a valid personal or work email address (${rootDomain} cannot be used).`,
     };
   }
 
