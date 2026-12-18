@@ -461,7 +461,7 @@ function CvesContent() {
               className="!px-3 !py-1.5 !text-xs"
             >
               <Download className="h-3.5 w-3.5" />
-              Word Report (.docx)
+              Advisory PDF (.pdf)
             </NeonLink>
           ) : undefined
         }

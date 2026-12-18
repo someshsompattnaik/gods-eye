@@ -73,7 +73,7 @@ export function AuthSplitShell({
               </GlassCard>
 
               <p className="text-center font-hud text-[11px] uppercase tracking-widest text-[#8FA9CC]/85">
-                Made With Love By Somesh Som Pattnaik
+                Somesh Som Pattnaik
               </p>
             </div>
           </div>

@@ -260,7 +260,7 @@ export default function LandingPage() {
         <footer className="relative z-10 mt-auto pb-8 pt-6 text-center">
           <div className="mx-auto mb-6 h-px w-full max-w-4xl bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent shadow-[0_0_12px_rgba(34,211,238,0.4)]" />
           <p className="font-hud text-xs tracking-widest uppercase text-[#8FA9CC]">
-            Made With Love By Somesh Som Pattnaik
+            Somesh Som Pattnaik
           </p>
         </footer>
       </div>

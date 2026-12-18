@@ -275,7 +275,7 @@ export function SocShell({
             </button>
             {!collapsed && (
               <div className="px-2 text-[10px] font-hud tracking-wider text-[#8FA9CC]/80">
-                Made With Love By Somesh Som Pattnaik
+                Somesh Som Pattnaik
               </div>
             )}
           </div>
@@ -330,7 +330,7 @@ export function SocShell({
                     <span>{isGuest ? "Exit Guest Demo" : "Log out"}</span>
                   </button>
                   <div className="px-3 text-[10px] font-hud tracking-wider text-[#8FA9CC]/80">
-                    Made With Love By Somesh Som Pattnaik
+                    Somesh Som Pattnaik
                   </div>
                 </div>
               </motion.aside>

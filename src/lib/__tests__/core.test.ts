@@ -21,6 +21,7 @@ import {
   verifySignupToken,
 } from "../security/crypto";
 import { buildIocsExcelBuffer, defangIndicator } from "../export/excel";
+import { buildCveAdvisoryPdfBuffer } from "../export/pdf";
 import { buildCveAdvisoryDocxBuffer } from "../export/word";
 import { validateRegistrableEmail } from "../security/email-guard";
 import { resolveHashPresentation } from "../utils";
@@ -295,7 +296,7 @@ test("Domain vs Hostname PSL classification, export safety, defanging, and Excel
   assert.equal(withFamily.malwareLabel, "Mirai");
   assert.equal(withFamily.fileType, "elf");
 
-  const docxBuf = await buildCveAdvisoryDocxBuffer({
+  const advisorySample = {
     cveId: "CVE-2026-142748",
     title: ".NET Framework Remote Code Execution Vulnerability",
     severity: "CRITICAL",
@@ -340,9 +341,15 @@ test("Domain vs Hostname PSL classification, export safety, defanging, and Excel
     ],
     references: [{ url: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748" }],
     enrichmentSources: ["NVD 2.0", "CISA KEV", "Microsoft MSRC"],
-  });
+  };
+
+  const docxBuf = await buildCveAdvisoryDocxBuffer(advisorySample);
   assert.ok(docxBuf.byteLength > 4000);
   assert.equal(docxBuf.subarray(0, 2).toString("utf8"), "PK");
+
+  const pdfBuf = await buildCveAdvisoryPdfBuffer(advisorySample);
+  assert.ok(pdfBuf.byteLength > 3000);
+  assert.equal(pdfBuf.subarray(0, 5).toString("utf8"), "%PDF-");
 });
 
 test("Email guard blocks fake, reserved, disposable, and typo domains while allowing valid MX domains", async () => {
