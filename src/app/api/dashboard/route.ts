@@ -41,6 +41,7 @@ export async function GET(request: Request) {
     abuseChKey: Boolean(keyMap.abusech),
     virusTotalKey: Boolean(keyMap.virustotal),
     greyNoiseKey: Boolean(keyMap.greynoise),
+    shodanKey: Boolean(keyMap.shodan),
     otxKey: Boolean(keyMap.otx),
     ipinfoToken: Boolean(keyMap.ipinfo),
     resendEmail: Boolean(keyMap.resend),

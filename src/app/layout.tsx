@@ -1,16 +1,33 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Orbitron, Rajdhani } from "next/font/google";
 import { AuthSessionProvider } from "@/components/AuthSessionProvider";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const orbitron = Orbitron({
+  variable: "--font-orbitron",
   subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  display: "swap",
+});
+
+const rajdhani = Rajdhani({
+  variable: "--font-rajdhani",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 export const viewport: Viewport = {
@@ -21,9 +38,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "GOD'S Eye — Threat Intelligence & CVE Monitor",
+  title: "GOD'S Eye — Orbital Threat Intelligence & CVE Monitor",
   description:
-    "Monitor daily critical CVEs, CISA KEV advisories, and IP reputation with your own API keys.",
+    "All-seeing threat intelligence and CVE monitoring platform. Track NVD vulnerabilities, CISA KEV advisories, threat feeds, and IP forensics with your own API keys.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -44,10 +61,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${inter.variable} ${orbitron.variable} ${rajdhani.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-[#070b14] text-slate-200 flex flex-col">
+      <body className="min-h-full bg-[#020611] text-[#E6F1FF] flex flex-col selection:bg-cyan-500/30 selection:text-cyan-100">
         <AuthSessionProvider>{children}</AuthSessionProvider>
+        {/* Subtle 4% HUD scanline & grain texture overlay */}
+        <div aria-hidden className="hud-scanlines pointer-events-none fixed inset-0 z-[90]" />
       </body>
     </html>
   );

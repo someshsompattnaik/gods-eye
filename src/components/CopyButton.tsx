@@ -36,13 +36,14 @@ export function CopyButton({
       title={copied ? "Copied!" : title}
       aria-label={title}
       className={cn(
-        "inline-flex items-center gap-1 rounded border border-slate-700/90 bg-[#04070f] px-1.5 py-0.5 text-[11px] text-slate-300 hover:border-sky-500/60 hover:text-white transition-colors shrink-0",
-        copied && "border-emerald-500/60 text-emerald-300",
+        "inline-flex items-center gap-1 hud-chamfer-sm border border-sky-400/30 bg-[#020611]/90 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#8FA9CC] hover:border-cyan-400 hover:text-white transition-all shrink-0 cursor-pointer",
+        copied &&
+          "border-[#3DDC97]/80 bg-[#3DDC97]/20 text-[#3DDC97] shadow-[0_0_12px_rgba(61,220,151,0.4)]",
         className
       )}
     >
       {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-      {label && <span>{copied ? "Copied" : label}</span>}
+      {(label || copied) && <span>{copied ? "COPIED" : label}</span>}
     </button>
   );
 }

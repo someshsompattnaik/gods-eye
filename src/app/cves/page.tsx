@@ -3,9 +3,10 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Download, ExternalLink, FileText, Filter, RefreshCw, Search, X } from "lucide-react";
+import { Download, ExternalLink, FileText, Filter, RefreshCw, Search } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
 import { KevBadge, PriorityPill, SeverityBadge } from "@/components/Badges";
+import { Drawer, GlassCard, GodsEye, HudTable, NeonButton, NeonLink } from "@/components/ui";
 
 interface AdvisoryPayload {
   cveId: string;
@@ -180,111 +181,119 @@ function CvesContent() {
       subtitle="NVD 2.0 + CISA Known Exploited Vulnerabilities + FIRST EPSS Composite Prioritization"
     >
       {/* Filters */}
-      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 rounded-xl border border-slate-800 bg-[#0b1120] p-3.5 sm:p-4">
-        <div className="relative col-span-2 sm:flex-1 sm:min-w-[220px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
-          <input
-            type="text"
-            value={q}
-            onChange={(e) => {
-              setPage(1);
-              setQ(e.target.value);
-            }}
-            placeholder="Search CVE ID, vendor, product, or description..."
-            className="w-full rounded-lg border border-slate-700 bg-[#070b14] pl-9 pr-3 py-2 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
-          />
-        </div>
+      <GlassCard className="p-3.5 sm:p-4">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="relative col-span-2 sm:flex-1 sm:min-w-[220px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-cyan-300" />
+            <input
+              type="text"
+              value={q}
+              onChange={(e) => {
+                setPage(1);
+                setQ(e.target.value);
+              }}
+              placeholder="Search CVE ID, vendor, product, or description..."
+              className="w-full rounded border border-sky-400/25 bg-[#020611]/85 pl-9 pr-3 py-2 text-sm font-mono text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
+            />
+          </div>
 
-        <div className="flex items-center gap-2">
-          <Filter className="hidden sm:block h-4 w-4 text-slate-300 shrink-0" />
+          <div className="flex items-center gap-2">
+            <Filter className="hidden sm:block h-4 w-4 text-cyan-300 shrink-0" />
+            <select
+              value={severity}
+              onChange={(e) => {
+                setPage(1);
+                setSeverity(e.target.value);
+              }}
+              className="w-full sm:w-auto rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none"
+            >
+              <option value="ALL">All Severities</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+            </select>
+          </div>
+
           <select
-            value={severity}
+            value={minEpss}
             onChange={(e) => {
               setPage(1);
-              setSeverity(e.target.value);
+              setMinEpss(e.target.value);
             }}
-            className="w-full sm:w-auto rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
+            className="w-full sm:w-auto rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none"
           >
-            <option value="ALL">All Severities</option>
-            <option value="CRITICAL">CRITICAL</option>
-            <option value="HIGH">HIGH</option>
-            <option value="MEDIUM">MEDIUM</option>
-            <option value="LOW">LOW</option>
+            <option value="0">Any EPSS</option>
+            <option value="0.1">EPSS &ge; 10%</option>
+            <option value="0.5">EPSS &ge; 50%</option>
+            <option value="0.8">EPSS &ge; 80%</option>
           </select>
+
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="w-full sm:w-auto rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none"
+          >
+            <option value="priority">Sort: Priority</option>
+            <option value="published">Sort: Newest</option>
+            <option value="cvss">Sort: CVSS</option>
+          </select>
+
+          <label className="inline-flex items-center justify-center sm:justify-start gap-2 rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-xs text-slate-200 cursor-pointer hover:border-cyan-400/50 transition">
+            <input
+              type="checkbox"
+              checked={kevOnly}
+              onChange={(e) => {
+                setPage(1);
+                setKevOnly(e.target.checked);
+              }}
+              className="accent-red-500"
+            />
+            CISA KEV Only
+          </label>
         </div>
-
-        <select
-          value={minEpss}
-          onChange={(e) => {
-            setPage(1);
-            setMinEpss(e.target.value);
-          }}
-          className="w-full sm:w-auto rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
-        >
-          <option value="0">Any EPSS</option>
-          <option value="0.1">EPSS &ge; 10%</option>
-          <option value="0.5">EPSS &ge; 50%</option>
-          <option value="0.8">EPSS &ge; 80%</option>
-        </select>
-
-        <select
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          className="w-full sm:w-auto rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
-        >
-          <option value="priority">Sort: Priority</option>
-          <option value="published">Sort: Newest</option>
-          <option value="cvss">Sort: CVSS</option>
-        </select>
-
-        <label className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={kevOnly}
-            onChange={(e) => {
-              setPage(1);
-              setKevOnly(e.target.checked);
-            }}
-            className="accent-red-500"
-          />
-          CISA KEV Only
-        </label>
-      </div>
+      </GlassCard>
 
       {/* Table */}
-      <div className="rounded-xl border border-slate-800 bg-[#0b1120] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3 text-xs text-slate-300">
-          <span>
+      <GlassCard className="overflow-hidden" brackets={false}>
+        <div className="flex items-center justify-between border-b border-sky-400/20 px-5 py-3 text-xs text-slate-300">
+          <span className="font-mono">
             Showing <strong className="text-white">{items.length}</strong> of{" "}
             <strong className="text-white">{total}</strong> CVEs
           </span>
           <div className="flex items-center gap-2">
-            <button
+            <NeonButton
               type="button"
+              variant="ghost"
               disabled={page <= 1}
               onClick={() => setPage((p) => p - 1)}
-              className="rounded border border-slate-700 px-2.5 py-1 disabled:opacity-40"
+              className="!px-2.5 !py-1 !text-xs"
             >
               Prev
-            </button>
-            <span className="font-mono">Page {page}</span>
-            <button
+            </NeonButton>
+            <span className="font-mono text-cyan-300">Page {page}</span>
+            <NeonButton
               type="button"
+              variant="ghost"
               disabled={page * 25 >= total}
               onClick={() => setPage((p) => p + 1)}
-              className="rounded border border-slate-700 px-2.5 py-1 disabled:opacity-40"
+              className="!px-2.5 !py-1 !text-xs"
             >
               Next
-            </button>
+            </NeonButton>
           </div>
         </div>
 
-        <div className="md:hidden divide-y divide-slate-800/80">
+        <div className="md:hidden divide-y divide-sky-400/15">
           {loading ? (
-            <div className="px-4 py-10 text-center text-xs text-slate-300">Loading CVEs...</div>
+            <div className="px-4 py-10 flex flex-col items-center gap-3 text-xs text-cyan-300 font-mono">
+              <GodsEye variant="loader" size={44} />
+              <span>SCANNING CVE TELEMETRY...</span>
+            </div>
           ) : items.length === 0 ? (
-            <div className="px-4 py-10 text-center text-xs text-slate-300">
-              No matching CVEs found.
+            <div className="px-4 py-10 flex flex-col items-center gap-2 text-xs text-slate-300">
+              <GodsEye variant="closed" size={48} />
+              <span>No matching CVEs found.</span>
             </div>
           ) : (
             items.map((row) => {
@@ -294,11 +303,11 @@ function CvesContent() {
                   key={row.cveId}
                   type="button"
                   onClick={() => openDrawer(row)}
-                  className="w-full text-left p-4 space-y-2 hover:bg-slate-800/45 active:bg-slate-800/60 transition-colors"
+                  className="w-full text-left p-4 space-y-2 hover:bg-sky-500/10 active:bg-sky-500/15 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-sm font-semibold text-sky-300">
+                      <span className="font-mono text-sm font-semibold text-cyan-300">
                         {row.cveId}
                       </span>
                       {row.isKev && <KevBadge ransomware={row.kevRansomware} />}
@@ -326,142 +335,138 @@ function CvesContent() {
           )}
         </div>
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/70 text-slate-300 uppercase tracking-wider text-[11px]">
+        <div className="hidden md:block">
+          <HudTable
+            headers={[
+              "CVE ID",
+              "Priority",
+              "Severity",
+              "CVSS",
+              "EPSS",
+              "Vendors / Products",
+              "Status",
+            ]}
+          >
+            {loading ? (
               <tr>
-                <th className="px-4 py-3">CVE ID</th>
-                <th className="px-4 py-3">Priority</th>
-                <th className="px-4 py-3">Severity</th>
-                <th className="px-4 py-3">CVSS</th>
-                <th className="px-4 py-3">EPSS</th>
-                <th className="px-4 py-3">Vendors / Products</th>
-                <th className="px-4 py-3">Status</th>
+                <td colSpan={7} className="px-4 py-12 text-center">
+                  <div className="flex flex-col items-center gap-3 text-xs font-mono text-cyan-300">
+                    <GodsEye variant="loader" size={44} />
+                    <span>SCANNING CVE TELEMETRY...</span>
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
-                    Loading CVEs...
-                  </td>
-                </tr>
-              ) : items.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
-                    No matching CVEs found.
-                  </td>
-                </tr>
-              ) : (
-                items.map((row) => {
-                  const cvss = row.cvssV4Score ?? row.cvssV3Score;
-                  return (
-                    <tr
-                      key={row.cveId}
-                      onClick={() => openDrawer(row)}
-                      className="cursor-pointer hover:bg-slate-800/45 transition-colors"
-                    >
-                      <td className="px-4 py-3 font-mono font-semibold text-sky-300 whitespace-nowrap">
-                        <div>{row.cveId}</div>
-                        <div className="text-[10px] text-slate-300 font-normal">
-                          {row.publishedAt.slice(0, 10)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <PriorityPill score={row.priorityScore} />
-                      </td>
-                      <td className="px-4 py-3 space-y-1">
+            ) : items.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-12 text-center">
+                  <div className="flex flex-col items-center gap-2 text-xs text-slate-300">
+                    <GodsEye variant="closed" size={48} />
+                    <span>No matching CVEs found.</span>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              items.map((row) => {
+                const cvss = row.cvssV4Score ?? row.cvssV3Score;
+                return (
+                  <tr
+                    key={row.cveId}
+                    onClick={() => openDrawer(row)}
+                    className="cursor-pointer"
+                  >
+                    <td className="px-4 py-3 font-mono font-semibold text-cyan-300 whitespace-nowrap">
+                      <div>{row.cveId}</div>
+                      <div className="text-[10px] text-slate-300 font-normal">
+                        {row.publishedAt.slice(0, 10)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <PriorityPill score={row.priorityScore} />
+                    </td>
+                    <td className="px-4 py-3 space-y-1">
+                      <div>
+                        <SeverityBadge severity={row.severity} />
+                      </div>
+                      {row.isKev && (
                         <div>
-                          <SeverityBadge severity={row.severity} />
+                          <KevBadge ransomware={row.kevRansomware} />
                         </div>
-                        {row.isKev && (
-                          <div>
-                            <KevBadge ransomware={row.kevRansomware} />
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-slate-200">
-                        {cvss !== null ? cvss.toFixed(1) : "—"}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-slate-300">
-                        {row.epssScore !== null ? `${(row.epssScore * 100).toFixed(2)}%` : "—"}
-                      </td>
-                      <td className="px-4 py-3 max-w-[260px] truncate text-slate-300">
-                        {row.products.length > 0
-                          ? row.products.slice(0, 3).join(", ")
-                          : row.description.slice(0, 80)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-                          {row.triageStatus}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-slate-100">
+                      {cvss !== null ? cvss.toFixed(1) : "—"}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-slate-300">
+                      {row.epssScore !== null ? `${(row.epssScore * 100).toFixed(2)}%` : "—"}
+                    </td>
+                    <td className="px-4 py-3 max-w-[260px] truncate text-slate-300">
+                      {row.products.length > 0
+                        ? row.products.slice(0, 3).join(", ")
+                        : row.description.slice(0, 80)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded border border-sky-400/25 bg-[#020611]/75 px-2 py-0.5 font-mono text-[11px] text-slate-200">
+                        {row.triageStatus}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </HudTable>
         </div>
-      </div>
+      </GlassCard>
 
       {/* Slide-over CVE Advisory Drawer / Mobile Bottom Sheet */}
-      {selected && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/75 backdrop-blur-xs"
-          onClick={() => {
-            setSelected(null);
-            setAdvisory(null);
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-3xl bg-[#0a101d] border-t sm:border-t-0 sm:border-l border-slate-800 rounded-t-2xl sm:rounded-none max-h-[92dvh] sm:max-h-full sm:h-full overflow-y-auto p-4 sm:p-6 pb-8 space-y-4 sm:space-y-5"
-          >
-            <div className="sm:hidden mx-auto h-1.5 w-12 rounded-full bg-slate-700" />
-            <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 border-b border-slate-800 pb-4">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-xl font-bold font-mono text-white">{selected.cveId}</h2>
-                  <SeverityBadge severity={selected.severity} />
-                  {selected.isKev && <KevBadge ransomware={selected.kevRansomware} />}
-                  <PriorityPill score={selected.priorityScore} />
-                </div>
-                {advisory?.title && (
-                  <p className="mt-1 text-sm font-medium text-sky-200">{advisory.title}</p>
-                )}
-                <p className="mt-1 text-xs text-slate-300">
-                  Published {selected.publishedAt.slice(0, 10)} · Modified{" "}
-                  {selected.lastModifiedAt.slice(0, 10)}
-                  {advisory?.enrichmentSources?.length
-                    ? ` · Sources: ${advisory.enrichmentSources.join(", ")}`
-                    : ""}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={`/api/cves/report?cveId=${encodeURIComponent(selected.cveId)}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Word Report (.docx)
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelected(null);
-                    setAdvisory(null);
-                  }}
-                  aria-label="Close CVE details"
-                  className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
+      <Drawer
+        open={Boolean(selected)}
+        onClose={() => {
+          setSelected(null);
+          setAdvisory(null);
+        }}
+        maxWidthClass="max-w-3xl"
+        title={
+          selected ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xl font-bold font-mono text-white">{selected.cveId}</span>
+              <SeverityBadge severity={selected.severity} />
+              {selected.isKev && <KevBadge ransomware={selected.kevRansomware} />}
+              <PriorityPill score={selected.priorityScore} />
             </div>
-
+          ) : undefined
+        }
+        subtitle={
+          selected ? (
+            <div className="space-y-1">
+              {advisory?.title && (
+                <p className="text-sm font-medium text-cyan-200">{advisory.title}</p>
+              )}
+              <p className="text-xs text-slate-300">
+                Published {selected.publishedAt.slice(0, 10)} · Modified{" "}
+                {selected.lastModifiedAt.slice(0, 10)}
+                {advisory?.enrichmentSources?.length
+                  ? ` · Sources: ${advisory.enrichmentSources.join(", ")}`
+                  : ""}
+              </p>
+            </div>
+          ) : undefined
+        }
+        headerActions={
+          selected ? (
+            <NeonLink
+              href={`/api/cves/report?cveId=${encodeURIComponent(selected.cveId)}`}
+              className="!px-3 !py-1.5 !text-xs"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Word Report (.docx)
+            </NeonLink>
+          ) : undefined
+        }
+      >
+        {selected && (
+          <div className="space-y-4">
             {selected.isKev && (
-              <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-xs text-red-200 space-y-1">
+              <div className="hud-glass p-4 border-l-2 border-l-red-500 text-xs text-red-200 space-y-1">
                 <div className="font-semibold text-red-300">
                   CISA Known Exploited Vulnerability (Active Exploitation)
                 </div>
@@ -475,20 +480,20 @@ function CvesContent() {
             )}
 
             <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-lg border border-slate-800 bg-[#070b14] p-3">
-                <div className="text-[11px] text-slate-300">CVSS Score</div>
+              <div className="hud-glass p-3">
+                <div className="text-[11px] font-mono uppercase text-slate-300">CVSS Score</div>
                 <div className="text-lg font-bold font-mono text-white">
                   {(selected.cvssV4Score ?? selected.cvssV3Score)?.toFixed(1) ?? "—"}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-[#070b14] p-3">
-                <div className="text-[11px] text-slate-300">EPSS Probability</div>
-                <div className="text-lg font-bold font-mono text-sky-300">
+              <div className="hud-glass p-3">
+                <div className="text-[11px] font-mono uppercase text-slate-300">EPSS Probability</div>
+                <div className="text-lg font-bold font-mono text-cyan-300">
                   {selected.epssScore !== null ? `${(selected.epssScore * 100).toFixed(2)}%` : "—"}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-[#070b14] p-3">
-                <div className="text-[11px] text-slate-300">EPSS Percentile</div>
+              <div className="hud-glass p-3">
+                <div className="text-[11px] font-mono uppercase text-slate-300">EPSS Percentile</div>
                 <div className="text-lg font-bold font-mono text-slate-200">
                   {selected.epssPercentile !== null
                     ? `${(selected.epssPercentile * 100).toFixed(1)}th`
@@ -498,7 +503,7 @@ function CvesContent() {
             </div>
 
             {advisoryLoading && (
-              <div className="flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-xs text-sky-200">
+              <div className="flex items-center gap-2 rounded border border-cyan-400/35 bg-sky-500/10 px-4 py-3 text-xs text-cyan-200">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
                 <span>
                   Enriching full advisory details (Overview, Impacted Areas, Risk, Affected/Patched Versions &amp; Remediation)...
@@ -509,28 +514,28 @@ function CvesContent() {
             {advisory ? (
               <div className="space-y-4">
                 {/* Overview & Target Audience */}
-                <div className="rounded-xl border border-slate-800 bg-[#070b14] p-4 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-300">
+                <div className="hud-glass p-4 space-y-2.5">
+                  <div className="flex items-center gap-2 font-display text-xs uppercase tracking-wider text-cyan-300">
                     <FileText className="h-3.5 w-3.5" />
                     Overview
                   </div>
                   <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                     {advisory.overview}
                   </p>
-                  <div className="border-t border-slate-800/80 pt-2 text-xs text-slate-200">
+                  <div className="border-t border-sky-400/20 pt-2 text-xs text-slate-200">
                     <strong className="text-white">Target Audience: </strong>
                     {advisory.targetAudience}
                   </div>
                 </div>
 
                 {/* Vulnerability Information Table */}
-                <div className="rounded-xl border border-slate-800 bg-[#070b14] overflow-hidden">
-                  <div className="border-b border-slate-800 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-sky-300">
+                <div className="hud-glass overflow-hidden">
+                  <div className="border-b border-sky-400/20 px-4 py-2.5 font-display text-xs uppercase tracking-wider text-cyan-300">
                     Vulnerability Information
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-900/70 text-slate-300 text-[11px] uppercase">
+                      <thead className="bg-[#020611]/70 text-cyan-300 text-[11px] font-mono uppercase">
                         <tr>
                           <th className="px-3 py-2">CVE</th>
                           <th className="px-3 py-2">Component</th>
@@ -539,8 +544,8 @@ function CvesContent() {
                         </tr>
                       </thead>
                       <tbody>
-                        <tr className="border-t border-slate-800/80 text-slate-200">
-                          <td className="px-3 py-2.5 font-mono font-semibold text-sky-300 whitespace-nowrap align-top">
+                        <tr className="border-t border-sky-400/15 text-slate-200">
+                          <td className="px-3 py-2.5 font-mono font-semibold text-cyan-300 whitespace-nowrap align-top">
                             {advisory.vulnerabilityInfo.cve}
                           </td>
                           <td className="px-3 py-2.5 align-top">
@@ -563,8 +568,8 @@ function CvesContent() {
 
                 {/* Impacted Areas & Risk Involved */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-slate-800 bg-[#070b14] p-4 space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                  <div className="hud-glass p-4 space-y-2">
+                    <h3 className="font-display text-xs uppercase tracking-wider text-cyan-300">
                       Impacted Areas
                     </h3>
                     <ul className="list-disc pl-4 space-y-1.5 text-xs text-slate-200">
@@ -574,8 +579,8 @@ function CvesContent() {
                     </ul>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-[#070b14] p-4 space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-rose-300">
+                  <div className="hud-glass p-4 border-l-2 border-l-rose-500 space-y-2">
+                    <h3 className="font-display text-xs uppercase tracking-wider text-rose-300">
                       Risk Involved
                     </h3>
                     <ul className="list-disc pl-4 space-y-1.5 text-xs text-slate-200">
@@ -587,21 +592,21 @@ function CvesContent() {
                 </div>
 
                 {/* Affected and Patched Versions */}
-                <div className="rounded-xl border border-slate-800 bg-[#070b14] overflow-hidden">
-                  <div className="border-b border-slate-800 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-sky-300">
+                <div className="hud-glass overflow-hidden">
+                  <div className="border-b border-sky-400/20 px-4 py-2.5 font-display text-xs uppercase tracking-wider text-cyan-300">
                     Affected and Patched Versions
                   </div>
                   {advisory.affectedVersions.length > 0 && (
                     <div className="max-h-60 overflow-y-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="sticky top-0 bg-slate-900 text-slate-300 text-[11px] uppercase">
+                        <thead className="sticky top-0 bg-[#020611] text-cyan-300 text-[11px] font-mono uppercase">
                           <tr>
                             <th className="px-3 py-2">Product Name</th>
                             <th className="px-3 py-2">Affected Version</th>
                             <th className="px-3 py-2">Security Update / Patched</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/80 text-slate-200">
+                        <tbody className="divide-y divide-sky-400/15 text-slate-200">
                           {advisory.affectedVersions.map((ver, idx) => (
                             <tr key={idx}>
                               <td className="px-3 py-2 font-medium text-white align-top">
@@ -619,15 +624,15 @@ function CvesContent() {
                       </table>
                     </div>
                   )}
-                  <div className="border-t border-slate-800 px-4 py-3 text-xs text-slate-200">
+                  <div className="border-t border-sky-400/20 px-4 py-3 text-xs text-slate-200">
                     <strong className="text-emerald-300">Patched Versions: </strong>
                     {advisory.patchedSummary}
                   </div>
                 </div>
 
                 {/* Threat Description */}
-                <div className="rounded-xl border border-slate-800 bg-[#070b14] p-4 space-y-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                <div className="hud-glass p-4 space-y-3">
+                  <h3 className="font-display text-xs uppercase tracking-wider text-cyan-300">
                     Threat Description
                   </h3>
                   <p className="text-xs text-slate-200 leading-relaxed">
@@ -657,8 +662,8 @@ function CvesContent() {
                 </div>
 
                 {/* Remediation Steps */}
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                <div className="hud-glass p-4 border-l-2 border-l-emerald-400 space-y-2.5">
+                  <h3 className="font-display text-xs uppercase tracking-wider text-emerald-300">
                     Remediation Steps
                   </h3>
                   <ul className="list-disc pl-4 space-y-2 text-xs text-slate-200">
@@ -672,8 +677,8 @@ function CvesContent() {
                 </div>
               </div>
             ) : (
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              <div className="hud-glass p-4">
+                <h3 className="font-display text-xs uppercase tracking-wider text-cyan-300 mb-1.5">
                   Description
                 </h3>
                 <p className="text-sm text-slate-200 leading-relaxed">{selected.description}</p>
@@ -687,10 +692,10 @@ function CvesContent() {
 
             {selected.cpes.length > 0 && (
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                <h3 className="font-display text-xs uppercase tracking-wider text-cyan-300 mb-1.5">
                   Affected CPEs ({selected.cpes.length})
                 </h3>
-                <div className="max-h-32 overflow-y-auto rounded-lg border border-slate-800 bg-[#070b14] p-2.5 space-y-1 font-mono text-[11px] text-slate-300">
+                <div className="max-h-32 overflow-y-auto rounded border border-sky-400/20 bg-[#020611]/85 p-2.5 space-y-1 font-mono text-[11px] text-slate-300">
                   {selected.cpes.map((c, idx) => (
                     <div key={idx} className="truncate">
                       {c.criteria}
@@ -703,7 +708,7 @@ function CvesContent() {
             {/* References section preserved cleanly as links */}
             {(advisory?.references ?? selected.references).length > 0 && (
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                <h3 className="font-display text-xs uppercase tracking-wider text-cyan-300 mb-1.5">
                   References
                 </h3>
                 <div className="space-y-1.5">
@@ -713,7 +718,7 @@ function CvesContent() {
                       href={ref.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center gap-1.5 text-xs text-sky-400 hover:underline truncate"
+                      className="flex items-center gap-1.5 text-xs text-cyan-300 hover:underline truncate"
                     >
                       <ExternalLink className="h-3 w-3 shrink-0" />
                       <span className="truncate">{ref.url}</span>
@@ -725,9 +730,9 @@ function CvesContent() {
 
             <form
               onSubmit={saveTriage}
-              className="rounded-xl border border-slate-800 bg-[#070b14] p-4 space-y-3"
+              className="hud-glass p-4 space-y-3"
             >
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <h3 className="font-display text-xs uppercase tracking-wider text-cyan-300">
                 Analyst Triage
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -735,21 +740,20 @@ function CvesContent() {
                   value={triageStatus}
                   disabled={isGuest}
                   onChange={(e) => setTriageStatus(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-[#0b1120] px-3 py-2 text-xs text-white disabled:opacity-60"
+                  className="rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-xs text-white disabled:opacity-60 focus:border-cyan-400 focus:outline-none"
                 >
                   <option value="new">New</option>
                   <option value="investigating">Investigating</option>
                   <option value="acknowledged">Acknowledged / Patched</option>
                   <option value="false_positive">Not Applicable / FP</option>
                 </select>
-                <button
+                <NeonButton
                   type="submit"
                   disabled={savingTriage || isGuest}
                   title={isGuest ? "Disabled in Guest Demo mode" : "Save triage status"}
-                  className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
                 >
                   {savingTriage ? "Saving..." : "Update Triage Status"}
-                </button>
+                </NeonButton>
               </div>
               <textarea
                 rows={3}
@@ -757,12 +761,12 @@ function CvesContent() {
                 disabled={isGuest}
                 onChange={(e) => setTriageNotes(e.target.value)}
                 placeholder="Add remediation ticket ID, affected hosts, or compensating controls..."
-                className="w-full rounded-lg border border-slate-700 bg-[#0b1120] p-2.5 text-xs text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none disabled:opacity-60"
+                className="w-full rounded border border-sky-400/25 bg-[#020611]/85 p-2.5 text-xs text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none disabled:opacity-60"
               />
             </form>
           </div>
-        </div>
-      )}
+        )}
+      </Drawer>
     </SocShell>
   );
 }

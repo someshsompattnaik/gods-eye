@@ -6,8 +6,10 @@ const PUBLIC_EXACT = new Set([
   "/",
   "/login",
   "/register",
+  "/register/complete",
   "/forgot-password",
   "/reset-password",
+  "/manifest.webmanifest",
 ]);
 const PUBLIC_PREFIXES = ["/api/auth", "/api/cron", "/api/feeds/export", "/api/health"];
 

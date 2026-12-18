@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { motion, MotionConfig } from "motion/react";
 import {
   Activity,
   AlertTriangle,
@@ -20,6 +21,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { NeonButton, NeonLink } from "@/components/ui/NeonButton";
+import { HudTable } from "@/components/ui/HudTable";
+import { CountUpStat } from "@/components/motion/CountUpStat";
 import { KevBadge, PriorityPill, SeverityBadge, VerdictBadge } from "@/components/Badges";
 import { formatRelativeDate } from "@/lib/utils";
 import {
@@ -370,6 +375,7 @@ export default function ConsoleDashboardPage() {
   );
 
   return (
+    <MotionConfig reducedMotion="user">
     <SocShell
       title="Threat Intelligence Console"
       subtitle="Live risk telemetry, KEV prioritization, IOC analytics & system health"
@@ -382,45 +388,49 @@ export default function ConsoleDashboardPage() {
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
-                className={`rounded-md px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs font-medium transition ${
-                  range === r
-                    ? "bg-sky-600 text-white"
-                    : "text-slate-300 hover:text-white"
+                className={`relative rounded-md px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs font-medium transition ${
+                  range === r ? "text-white" : "text-slate-300 hover:text-white"
                 }`}
               >
-                {r}
+                {range === r && (
+                  <motion.span
+                    layoutId="console-range-pill"
+                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    className="absolute inset-0 rounded-md bg-sky-600"
+                  />
+                )}
+                <span className="relative z-10">{r}</span>
               </button>
             ))}
           </div>
 
-          <Link
-            href="/console/summary"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs font-medium text-slate-100 hover:border-sky-500/60 hover:text-sky-300"
-          >
-            <FileBarChart2 className="h-3.5 w-3.5 text-sky-400" />
+          <NeonLink href="/console/summary" variant="outline" className="px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs">
+            <FileBarChart2 className="h-3.5 w-3.5 text-[#22D3EE]" />
             <span className="sm:hidden">Summary</span>
             <span className="hidden sm:inline">Weekly Summary</span>
-          </Link>
+          </NeonLink>
 
-          <button
+          <NeonButton
             type="button"
+            variant="outline"
             disabled={syncing || data?.isGuest}
             onClick={() => triggerSync("/api/cron/sync-cves", "CVE + KEV + EPSS Sync")}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs font-medium text-slate-100 hover:border-sky-500/50 disabled:opacity-50"
+            className="px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
             <span>Sync CVEs</span>
-          </button>
+          </NeonButton>
 
-          <button
+          <NeonButton
             type="button"
+            variant="primary"
             disabled={syncing || data?.isGuest}
             onClick={() => triggerSync("/api/cron/sync-feeds", "Threat Feed Sync")}
-            className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+            className="px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs"
           >
             <Radar className="h-3.5 w-3.5" />
             <span>Sync Feeds</span>
-          </button>
+          </NeonButton>
         </div>
       }
     >
@@ -469,108 +479,105 @@ export default function ConsoleDashboardPage() {
       )}
 
       {syncMessage && (
-        <div className="mb-5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-sm text-sky-200">
-          {syncMessage}
+        <div className="mb-5 hud-chamfer-sm border border-cyan-400/45 bg-[#1E90FF]/15 px-4 py-2.5 font-mono text-xs text-[#7DD3FC]">
+          &gt; SCAN COMPLETE // {syncMessage}
         </div>
       )}
 
-      {/* Top Row KPI Stat Cards with Sparklines + New KEV 7d + KEV Due 14d */}
+      {/* Top Row KPI Stat Cards with GlassCard + Sparklines + CountUp */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6 mb-5 sm:mb-6">
-        <Link
-          href="/cves"
-          className="rounded-xl border border-slate-800 bg-slate-900/65 p-4 hover:border-slate-700 transition"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-slate-300">Tracked CVEs</p>
-              <p className="mt-1 text-2xl font-bold text-white">
-                {loading && !data ? "—" : (data?.stats.totalCves ?? 0).toLocaleString()}
-              </p>
+        <Link href="/cves" className="block">
+          <GlassCard className="p-4 h-full">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-hud text-xs uppercase tracking-wider font-semibold text-[#8FA9CC]">Tracked CVEs</p>
+                <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+                  {loading && !data ? "—" : <CountUpStat to={data?.stats.totalCves ?? 0} />}
+                </p>
+              </div>
+              <SparklineSvg values={analytics?.kpiTrends.cveSpark ?? []} color="#22D3EE" />
             </div>
-            <SparklineSvg values={analytics?.kpiTrends.cveSpark ?? []} color="#38bdf8" />
-          </div>
-          <DeltaBadge delta={analytics?.kpiTrends.totalCvesDelta ?? 0} label={compareLabel} />
+            <DeltaBadge delta={analytics?.kpiTrends.totalCvesDelta ?? 0} label={compareLabel} />
+          </GlassCard>
         </Link>
 
-        <Link
-          href="/cves?severity=CRITICAL"
-          className="rounded-xl border border-rose-500/25 bg-slate-900/65 p-4 hover:border-rose-500/50 transition"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-rose-300">Critical CVEs</p>
-              <p className="mt-1 text-2xl font-bold text-white">
-                {loading && !data ? "—" : (data?.stats.criticalCves ?? 0).toLocaleString()}
-              </p>
+        <Link href="/cves?severity=CRITICAL" className="block">
+          <GlassCard glowColor="rgba(255, 59, 92, 0.22)" className="border-[#FF3B5C]/35 p-4 h-full">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-hud text-xs uppercase tracking-wider font-semibold text-[#FF3B5C]">Critical CVEs</p>
+                <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+                  {loading && !data ? "—" : <CountUpStat to={data?.stats.criticalCves ?? 0} />}
+                </p>
+              </div>
+              <SparklineSvg values={analytics?.kpiTrends.criticalSpark ?? []} color="#FF3B5C" />
             </div>
-            <SparklineSvg values={analytics?.kpiTrends.criticalSpark ?? []} color="#f43f5e" />
-          </div>
-          <DeltaBadge delta={analytics?.kpiTrends.criticalCvesDelta ?? 0} label={compareLabel} />
+            <DeltaBadge delta={analytics?.kpiTrends.criticalCvesDelta ?? 0} label={compareLabel} />
+          </GlassCard>
         </Link>
 
-        <Link
-          href="/cves?kev=true"
-          className="rounded-xl border border-amber-500/25 bg-slate-900/65 p-4 hover:border-amber-500/50 transition"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-amber-300">Total CISA KEV</p>
-              <p className="mt-1 text-2xl font-bold text-white">
-                {loading && !data ? "—" : (data?.stats.kevCount ?? 0).toLocaleString()}
-              </p>
+        <Link href="/cves?kev=true" className="block">
+          <GlassCard glowColor="rgba(255, 138, 61, 0.22)" className="border-[#FF8A3D]/35 p-4 h-full">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-hud text-xs uppercase tracking-wider font-semibold text-[#FF8A3D]">Total CISA KEV</p>
+                <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+                  {loading && !data ? "—" : <CountUpStat to={data?.stats.kevCount ?? 0} />}
+                </p>
+              </div>
+              <Flame className="h-5 w-5 text-[#FF8A3D]" />
             </div>
-            <Flame className="h-5 w-5 text-amber-400" />
-          </div>
-          <DeltaBadge delta={analytics?.kpiTrends.kevDelta ?? 0} label={compareLabel} />
+            <DeltaBadge delta={analytics?.kpiTrends.kevDelta ?? 0} label={compareLabel} />
+          </GlassCard>
         </Link>
 
-        <Link
-          href="/cves?kev=true"
-          className="rounded-xl border border-orange-500/25 bg-slate-900/65 p-4 hover:border-orange-500/50 transition"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-orange-300">New KEV (7d)</p>
-              <p className="mt-1 text-2xl font-bold text-white">
-                {loading && !data ? "—" : (analytics?.kpiTrends.newKev7d ?? 0).toLocaleString()}
-              </p>
+        <Link href="/cves?kev=true" className="block">
+          <GlassCard glowColor="rgba(255, 210, 74, 0.2)" className="border-[#FFD24A]/35 p-4 h-full">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-hud text-xs uppercase tracking-wider font-semibold text-[#FFD24A]">New KEV (7d)</p>
+                <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+                  {loading && !data ? "—" : <CountUpStat to={analytics?.kpiTrends.newKev7d ?? 0} />}
+                </p>
+              </div>
+              <ShieldAlert className="h-5 w-5 text-[#FFD24A]" />
             </div>
-            <ShieldAlert className="h-5 w-5 text-orange-400" />
-          </div>
-          <DeltaBadge delta={analytics?.kpiTrends.newKev7dDelta ?? 0} label="vs prev 7d" />
+            <DeltaBadge delta={analytics?.kpiTrends.newKev7dDelta ?? 0} label="vs prev 7d" />
+          </GlassCard>
         </Link>
 
         <button
           type="button"
           onClick={() => setActiveTab("vulnerabilities")}
-          className="text-left rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 hover:border-rose-400/60 transition"
+          className="text-left block w-full"
         >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-rose-300">KEV Due ≤14d</p>
-              <p className="mt-1 text-2xl font-bold text-white">
-                {loading && !data ? "—" : (analytics?.kpiTrends.kevDue14d ?? 0).toLocaleString()}
-              </p>
+          <GlassCard glowColor="rgba(255, 59, 92, 0.25)" className="border-[#FF3B5C]/40 bg-[#FF3B5C]/10 p-4 h-full">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-hud text-xs uppercase tracking-wider font-semibold text-[#FF3B5C]">KEV Due ≤14d</p>
+                <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+                  {loading && !data ? "—" : <CountUpStat to={analytics?.kpiTrends.kevDue14d ?? 0} />}
+                </p>
+              </div>
+              <Clock className="h-5 w-5 text-[#FF3B5C]" />
             </div>
-            <Clock className="h-5 w-5 text-rose-400" />
-          </div>
-          <p className="mt-1.5 text-[11px] text-rose-200">Federal patching deadline</p>
+            <p className="mt-1.5 font-mono text-[11px] text-[#FFD24A]">Federal deadline</p>
+          </GlassCard>
         </button>
 
-        <Link
-          href="/intel"
-          className="rounded-xl border border-sky-500/25 bg-slate-900/65 p-4 hover:border-sky-500/50 transition"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-sky-300">Active Threat IOCs</p>
-              <p className="mt-1 text-2xl font-bold text-white">
-                {loading && !data ? "—" : (data?.stats.activeIocs ?? 0).toLocaleString()}
-              </p>
+        <Link href="/intel" className="block">
+          <GlassCard glowColor="rgba(61, 220, 151, 0.2)" className="border-[#3DDC97]/30 p-4 h-full">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-hud text-xs uppercase tracking-wider font-semibold text-[#3DDC97]">Active IOCs</p>
+                <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+                  {loading && !data ? "—" : <CountUpStat to={data?.stats.activeIocs ?? 0} />}
+                </p>
+              </div>
+              <SparklineSvg values={analytics?.kpiTrends.iocSpark ?? []} color="#3DDC97" />
             </div>
-            <SparklineSvg values={analytics?.kpiTrends.iocSpark ?? []} color="#10b981" />
-          </div>
-          <DeltaBadge delta={analytics?.kpiTrends.iocsDelta ?? 0} label={compareLabel} />
+            <DeltaBadge delta={analytics?.kpiTrends.iocsDelta ?? 0} label={compareLabel} />
+          </GlassCard>
         </Link>
       </div>
 
@@ -591,14 +598,21 @@ export default function ConsoleDashboardPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              className={`relative shrink-0 inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
                 active
-                  ? "bg-sky-500/15 border border-sky-500/50 text-sky-200"
-                  : "border border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-white"
+                  ? "border-sky-500/50 text-sky-200"
+                  : "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-white"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              {tab.label}
+              {active && (
+                <motion.span
+                  layoutId="console-tab-pill"
+                  transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                  className="absolute inset-0 rounded-lg bg-sky-500/15"
+                />
+              )}
+              <Icon className="relative z-10 h-3.5 w-3.5" />
+              <span className="relative z-10">{tab.label}</span>
             </button>
           );
         })}
@@ -851,21 +865,11 @@ export default function ConsoleDashboardPage() {
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 text-slate-300">
-                  <tr>
-                    <th className="px-4 py-2.5">CVE / Summary</th>
-                    <th className="px-4 py-2.5">Vendor · Product</th>
-                    <th className="px-4 py-2.5">Severity</th>
-                    <th className="px-4 py-2.5">CVSS / EPSS</th>
-                    <th className="px-4 py-2.5">Priority</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/70">
+            <div className="hidden md:block">
+              <HudTable headers={["CVE / Summary", "Vendor · Product", "Severity", "CVSS / EPSS", "Priority"]}>
                   {filteredTopCves.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-slate-300">
+                      <td colSpan={5} className="px-4 py-8 text-center text-[#8FA9CC]">
                         {cveSeverityFilter !== "ALL"
                           ? `No ${cveSeverityFilter} CVEs in current priority slice.`
                           : "No CVEs ingested yet. Click Sync CVEs above."}
@@ -873,28 +877,28 @@ export default function ConsoleDashboardPage() {
                     </tr>
                   ) : (
                     filteredTopCves.map((c) => (
-                      <tr key={c.cveId} className="hover:bg-slate-800/40">
+                      <tr key={c.cveId}>
                         <td className="px-4 py-3 max-w-md">
                           <div className="flex items-center gap-1.5">
                             <Link
                               href={`/cves?q=${c.cveId}`}
-                              className="font-mono font-semibold text-sky-400 hover:underline"
+                              className="font-mono font-semibold text-[#7DD3FC] hover:text-[#22D3EE] hover:underline"
                             >
                               {c.cveId}
                             </Link>
                             {c.isKev && <KevBadge />}
                           </div>
-                          <p className="mt-1 text-[11px] leading-snug text-slate-200 line-clamp-2">
+                          <p className="mt-1 text-[11px] leading-snug text-[#E6F1FF]/90 line-clamp-2">
                             {getShortCveTitle(c.description)}
                           </p>
                         </td>
-                        <td className="px-4 py-3 text-slate-200 font-medium">
+                        <td className="px-4 py-3 text-[#E6F1FF] font-medium">
                           {formatCveComponent(c)}
                         </td>
                         <td className="px-4 py-3">
                           <SeverityBadge severity={c.severity} />
                         </td>
-                        <td className="px-4 py-3 font-mono text-slate-200">
+                        <td className="px-4 py-3 font-mono text-[#E6F1FF]">
                           {c.cvssV4Score ?? c.cvssV3Score ?? "—"} /{" "}
                           {c.epssScore !== null ? `${(c.epssScore * 100).toFixed(1)}%` : "—"}
                         </td>
@@ -904,8 +908,7 @@ export default function ConsoleDashboardPage() {
                       </tr>
                     ))
                   )}
-                </tbody>
-              </table>
+              </HudTable>
             </div>
           </div>
         </div>
@@ -1134,18 +1137,18 @@ export default function ConsoleDashboardPage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+          <GlassCard className="overflow-hidden" brackets={false}>
+            <div className="flex items-center justify-between border-b border-sky-400/20 px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <Activity className="h-4 w-4 text-sky-400" />
-                <h2 className="text-sm font-semibold text-white">Recent IP Triages</h2>
+                <Activity className="h-4 w-4 text-cyan-300" />
+                <h2 className="font-display text-xs uppercase tracking-[0.14em] text-white">Recent IP Triages</h2>
               </div>
-              <Link href="/triage" className="text-xs font-medium text-sky-400 hover:text-sky-300">
+              <Link href="/triage" className="text-xs font-medium text-cyan-300 hover:text-cyan-200">
                 Open IP Triage →
               </Link>
             </div>
             {/* Mobile IP Triage Cards */}
-            <div className="md:hidden divide-y divide-slate-800/80">
+            <div className="md:hidden divide-y divide-sky-400/15">
               {!data?.recentIps?.length ? (
                 <div className="px-4 py-8 text-center text-xs text-slate-300">
                   {data?.isGuest
@@ -1157,10 +1160,10 @@ export default function ConsoleDashboardPage() {
                   <Link
                     key={item.ip}
                     href={`/triage?ip=${encodeURIComponent(item.ip)}`}
-                    className="flex items-center justify-between gap-3 p-4 hover:bg-slate-800/40"
+                    className="flex items-center justify-between gap-3 p-4 hover:bg-sky-500/10 transition"
                   >
                     <div className="space-y-1 min-w-0">
-                      <div className="font-mono text-sm font-semibold text-sky-400 truncate">
+                      <div className="font-mono text-sm font-semibold text-cyan-300 truncate">
                         {item.ip}
                       </div>
                       <div className="text-[11px] text-slate-300">
@@ -1177,47 +1180,37 @@ export default function ConsoleDashboardPage() {
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 text-slate-300">
+            <div className="hidden md:block">
+              <HudTable headers={["IP Address", "Verdict", "Risk", "Checked"]}>
+                {!data?.recentIps?.length ? (
                   <tr>
-                    <th className="px-4 py-2.5">IP Address</th>
-                    <th className="px-4 py-2.5">Verdict</th>
-                    <th className="px-4 py-2.5">Risk</th>
-                    <th className="px-4 py-2.5">Checked</th>
+                    <td colSpan={4} className="px-4 py-8 text-center text-slate-300">
+                      {data?.isGuest
+                        ? "Sign in with an operator account to inspect saved IP triage history."
+                        : "No IPs triaged yet. Go to IP Triage to inspect an address."}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/70">
-                  {!data?.recentIps?.length ? (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-8 text-center text-slate-300">
-                        {data?.isGuest
-                          ? "Sign in with an operator account to inspect saved IP triage history."
-                          : "No IPs triaged yet. Go to IP Triage to inspect an address."}
+                ) : (
+                  data.recentIps.map((item) => (
+                    <tr key={item.ip}>
+                      <td className="px-4 py-2.5 font-mono text-cyan-300">
+                        <Link href={`/triage?ip=${encodeURIComponent(item.ip)}`} className="hover:underline">
+                          {item.ip}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <VerdictBadge verdict={item.verdict} />
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-slate-100">{item.riskScore}/100</td>
+                      <td className="px-4 py-2.5 text-slate-300">
+                        {formatRelativeDate(item.updatedAt)}
                       </td>
                     </tr>
-                  ) : (
-                    data.recentIps.map((item) => (
-                      <tr key={item.ip} className="hover:bg-slate-800/40">
-                        <td className="px-4 py-2.5 font-mono text-sky-400">
-                          <Link href={`/triage?ip=${encodeURIComponent(item.ip)}`} className="hover:underline">
-                            {item.ip}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <VerdictBadge verdict={item.verdict} />
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-100">{item.riskScore}/100</td>
-                        <td className="px-4 py-2.5 text-slate-300">
-                          {formatRelativeDate(item.updatedAt)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                  ))
+                )}
+              </HudTable>
             </div>
-          </div>
+          </GlassCard>
         </div>
       )}
 
@@ -1225,15 +1218,15 @@ export default function ConsoleDashboardPage() {
       {activeTab === "system" && (
         <div className="space-y-6">
           {/* Quota Gauges (Radial SVG gauges with resets-in countdown) */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-4">
+          <GlassCard className="p-4">
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-semibold text-white">API Quota Gauges</h3>
-                <p className="text-xs text-slate-300">
+                <h3 className="font-display text-xs uppercase tracking-[0.14em] text-white">API Quota Gauges</h3>
+                <p className="text-xs text-slate-300 mt-0.5">
                   Live provider request budgets and upcoming window resets
                 </p>
               </div>
-              <Link href="/settings" className="text-xs font-medium text-sky-400 hover:text-sky-300">
+              <Link href="/settings" className="text-xs font-medium text-cyan-300 hover:text-cyan-200">
                 Manage API Keys →
               </Link>
             </div>
@@ -1248,7 +1241,7 @@ export default function ConsoleDashboardPage() {
                 />
               ))}
             </div>
-          </div>
+          </GlassCard>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <ChartCard
@@ -1351,5 +1344,6 @@ export default function ConsoleDashboardPage() {
         </div>
       )}
     </SocShell>
+    </MotionConfig>
   );
 }

@@ -1,7 +1,13 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
 
-export type QuotaProvider = "abuseipdb" | "virustotal" | "greynoise" | "nvd" | "abusech";
+export type QuotaProvider =
+  | "abuseipdb"
+  | "virustotal"
+  | "greynoise"
+  | "shodan"
+  | "nvd"
+  | "abusech";
 
 export interface QuotaSpec {
   provider: QuotaProvider;
@@ -32,6 +38,13 @@ export const QUOTA_SPECS: Record<QuotaProvider, QuotaSpec> = {
     window: "week",
     limit: 50,
     windowSeconds: 604_800,
+  },
+  shodan: {
+    provider: "shodan",
+    label: "Shodan Host API",
+    window: "day",
+    limit: 100,
+    windowSeconds: 86_400,
   },
   nvd: {
     provider: "nvd",
@@ -173,6 +186,13 @@ export async function getQuotaUsage(
 }
 
 export async function getAllQuotaUsages() {
-  const providers: QuotaProvider[] = ["abuseipdb", "virustotal", "greynoise", "nvd", "abusech"];
+  const providers: QuotaProvider[] = [
+    "abuseipdb",
+    "virustotal",
+    "greynoise",
+    "shodan",
+    "nvd",
+    "abusech",
+  ];
   return Promise.all(providers.map((p) => getQuotaUsage(p)));
 }

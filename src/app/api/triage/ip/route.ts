@@ -63,7 +63,7 @@ export async function POST(request: Request) {
 
     if ("ip" in parsed.data) {
       const report = await triageSingleIp(parsed.data.ip, {
-        deepCheck: session.isGuest ? false : parsed.data.deepCheck,
+        deepCheck: session.isGuest ? false : (parsed.data.deepCheck ?? true),
         forceRefresh: parsed.data.forceRefresh,
         userId: session.isGuest ? undefined : session.userId,
         guestMode: session.isGuest,
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
           .values({
             userId: session.userId,
             actor: session.actor,
-            action: parsed.data.deepCheck ? "ip_deep_check" : "ip_triage",
+            action: "ip_triage",
             target: report.ip,
             details: {
               verdict: report.verdict,

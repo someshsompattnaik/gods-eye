@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, KeyRound, Lock, Mail, Save, User, XCircle } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
+import { GlassCard, NeonButton } from "@/components/ui";
 
 interface ProfileData {
   id: string;
@@ -153,11 +154,11 @@ export default function AccountPage() {
       subtitle="Manage your profile, contact info, password, password reset, and API keys"
     >
       {statusMsg && (
-        <div className="rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-3 text-xs text-sky-200 space-y-1.5">
-          <div>{statusMsg}</div>
+        <div className="hud-glass border-l-2 border-l-cyan-400 px-4 py-3 text-xs text-cyan-200 space-y-1.5">
+          <div>&gt; {statusMsg}</div>
           {devResetUrl && (
             <div>
-              <Link href={devResetUrl} className="font-mono underline text-sky-300 break-all">
+              <Link href={devResetUrl} className="font-mono underline text-cyan-300 break-all">
                 Open Local Password Reset Link &rarr;
               </Link>
             </div>
@@ -166,147 +167,137 @@ export default function AccountPage() {
       )}
 
       {errorMsg && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+        <div className="hud-glass border-l-2 border-l-rose-500 px-4 py-3 text-xs text-rose-300">
           {errorMsg}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Profile Form */}
-        <form
-          onSubmit={onSaveProfile}
-          className="rounded-xl border border-slate-800 bg-[#080e1c] p-5 space-y-4"
-        >
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <User className="h-4 w-4 text-sky-400" />
-            Profile &amp; Contact Details
-          </div>
-
-          <div>
-            <label className="block text-xs text-slate-300 mb-1">Username / Name</label>
-            <input
-              type="text"
-              required
-              minLength={2}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs text-slate-300 mb-1">Email Address</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs text-slate-300 mb-1">
-              Contact (Phone / Handle / Telegram)
-            </label>
-            <input
-              type="text"
-              value={contact}
-              onChange={(e) => setContact(e.target.value)}
-              placeholder="+91 ... or @handle"
-              className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={savingProfile}
-            className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {savingProfile ? "Saving..." : "Save Profile"}
-          </button>
-        </form>
-
-        {/* Password & Reset Password */}
-        <div className="space-y-6">
-          <form
-            onSubmit={onChangePassword}
-            className="rounded-xl border border-slate-800 bg-[#080e1c] p-5 space-y-4"
-          >
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Lock className="h-4 w-4 text-sky-400" />
-              Change Password
+        <GlassCard className="p-5">
+          <form onSubmit={onSaveProfile} className="space-y-4">
+            <div className="flex items-center gap-2 font-display text-xs uppercase tracking-[0.14em] text-white">
+              <User className="h-4 w-4 text-cyan-300" />
+              Profile &amp; Contact Details
             </div>
 
             <div>
-              <label className="block text-xs text-slate-300 mb-1">Current Password</label>
+              <label className="block text-xs text-slate-300 mb-1">Username / Name</label>
               <input
-                type="password"
+                type="text"
                 required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
+                minLength={2}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">New Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Confirm New</label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
-                />
-              </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Email Address</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+              />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="submit"
-                disabled={savingPassword}
-                className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                {savingPassword ? "Updating..." : "Update Password"}
-              </button>
-
-              <button
-                type="button"
-                disabled={sendingReset || !profile?.email}
-                onClick={onRequestResetEmail}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
-              >
-                <Mail className="h-3.5 w-3.5" />
-                {sendingReset ? "Sending..." : "Send Reset Password Email"}
-              </button>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">
+                Contact (Phone / Handle / Telegram)
+              </label>
+              <input
+                type="text"
+                value={contact}
+                onChange={(e) => setContact(e.target.value)}
+                placeholder="+91 ... or @handle"
+                className="w-full rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-sm text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
+              />
             </div>
+
+            <NeonButton type="submit" disabled={savingProfile}>
+              <Save className="h-3.5 w-3.5" />
+              {savingProfile ? "Saving..." : "Save Profile"}
+            </NeonButton>
           </form>
+        </GlassCard>
+
+        {/* Password & Reset Password */}
+        <div className="space-y-6">
+          <GlassCard className="p-5">
+            <form onSubmit={onChangePassword} className="space-y-4">
+              <div className="flex items-center gap-2 font-display text-xs uppercase tracking-[0.14em] text-white">
+                <Lock className="h-4 w-4 text-cyan-300" />
+                Change Password
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Current Password</label>
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">New Password</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Confirm New</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <NeonButton type="submit" disabled={savingPassword}>
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {savingPassword ? "Updating..." : "Update Password"}
+                </NeonButton>
+
+                <NeonButton
+                  type="button"
+                  variant="outline"
+                  disabled={sendingReset || !profile?.email}
+                  onClick={onRequestResetEmail}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  {sendingReset ? "Sending..." : "Send Reset Password Email"}
+                </NeonButton>
+              </div>
+            </form>
+          </GlassCard>
 
           {/* API Keys Quick Overview */}
-          <div className="rounded-xl border border-slate-800 bg-[#080e1c] p-5 space-y-3">
+          <GlassCard className="p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                <KeyRound className="h-4 w-4 text-sky-400" />
+              <div className="flex items-center gap-2 font-display text-xs uppercase tracking-[0.14em] text-white">
+                <KeyRound className="h-4 w-4 text-cyan-300" />
                 Your Configured API Keys
               </div>
               <Link
                 href="/settings"
-                className="text-xs font-medium text-sky-400 hover:underline"
+                className="text-xs font-medium text-cyan-300 hover:underline"
               >
                 Configure Keys &rarr;
               </Link>
@@ -316,7 +307,7 @@ export default function AccountPage() {
               {keys.map((k) => (
                 <div
                   key={k.provider}
-                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#04070f] px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded border border-sky-400/20 bg-[#020611]/80 px-3 py-2 text-xs"
                 >
                   <span className="font-mono uppercase text-slate-300">{k.provider}</span>
                   {k.configured ? (
@@ -331,7 +322,7 @@ export default function AccountPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </GlassCard>
         </div>
       </div>
     </SocShell>

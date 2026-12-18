@@ -79,7 +79,7 @@ export async function lookupVirusTotalIp(
 ): Promise<VirusTotalIpResult> {
   const apiKey = apiKeyOverride?.trim() || process.env.VIRUSTOTAL_API_KEY?.trim();
   if (!apiKey || apiKey === "your-virustotal-api-key") {
-    return emptyVt(false, "Add your VirusTotal key in Settings to run Deep Checks");
+    return emptyVt(false, "Add your VirusTotal key in Settings to view VirusTotal analysis");
   }
 
   const cacheKey = `cache:vt:v2:ip:${ip}`;

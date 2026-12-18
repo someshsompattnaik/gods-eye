@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Database,
   KeyRound,
+  Lock,
   Mail,
   RefreshCw,
   Save,
@@ -12,6 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
+import { GlassCard, NeonButton } from "@/components/ui";
 import { formatRelativeDate } from "@/lib/utils";
 
 type ProviderId =
@@ -20,6 +22,7 @@ type ProviderId =
   | "abusech"
   | "virustotal"
   | "greynoise"
+  | "shodan"
   | "otx"
   | "ipinfo"
   | "resend";
@@ -84,16 +87,23 @@ const PROVIDER_META: Array<{
   {
     id: "virustotal",
     name: "VirusTotal v3",
-    tier: "Core · Deep Check (500/day)",
+    tier: "Core · IP / Domain / File (500/day)",
     portalUrl: "https://www.virustotal.com/gui/my-apikey",
     placeholder: "Paste your VirusTotal API key",
   },
   {
     id: "greynoise",
     name: "GreyNoise Community",
-    tier: "Optional · Deep Check (50/week)",
+    tier: "Optional · Scanner Noise & RIOT (50/week)",
     portalUrl: "https://viz.greynoise.io/account/api-key",
     placeholder: "Optional GreyNoise Community key",
+  },
+  {
+    id: "shodan",
+    name: "Shodan API",
+    tier: "Optional · Service Banners, OS & SSL",
+    portalUrl: "https://account.shodan.io/",
+    placeholder: "Optional Shodan API key",
   },
   {
     id: "otx",
@@ -214,26 +224,38 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* Encryption Notice */}
-      <div className="rounded-xl border border-cyan-500/25 bg-[#070d1c] p-4 flex items-start gap-3">
-        <Database className="h-5 w-5 text-cyan-300 shrink-0 mt-0.5" />
-        <div className="text-xs text-slate-300 space-y-1">
-          <div className="font-semibold text-white">
-            Encrypted Personal Key Vault (AES-256-GCM)
+      {/* Encrypted BYOK Vault Banner */}
+      <GlassCard className="p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="hud-chamfer-sm flex h-10 w-10 items-center justify-center border border-cyan-400/40 bg-sky-500/15 shadow-[0_0_20px_rgba(30,144,255,0.3)] shrink-0">
+              <Lock className="h-5 w-5 text-cyan-300" />
+            </div>
+            <div className="text-xs text-slate-300 space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-display text-xs uppercase tracking-wider text-white">
+                  Encrypted BYOK Vault
+                </span>
+                <span className="inline-flex items-center gap-1 rounded border border-cyan-400/40 bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                  <Database className="h-3 w-3" />
+                  AES-256-GCM encrypted
+                </span>
+              </div>
+              <p className="text-slate-300 leading-relaxed">
+                Your API keys are encrypted server-side with AES-256-GCM before storage and are never
+                sent back to the browser in plaintext.
+              </p>
+            </div>
           </div>
-          <p className="text-slate-300 leading-relaxed">
-            Your API keys are encrypted server-side with AES-256-GCM before storage and are never
-            sent back to the browser in plaintext.
-          </p>
         </div>
-      </div>
+      </GlassCard>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Manual API Key Vault */}
-        <div className="xl:col-span-2 rounded-xl border border-slate-800 bg-[#070d1c] p-5 space-y-4">
+        <GlassCard className="xl:col-span-2 p-5 space-y-4">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-cyan-300" />
-            <h2 className="text-sm font-semibold text-white">
+            <h2 className="font-display text-xs uppercase tracking-[0.14em] text-white">
               Manual API Key Configuration (Per-Operator Vault)
             </h2>
           </div>
@@ -245,11 +267,18 @@ export default function SettingsPage() {
               return (
                 <div
                   key={meta.id}
-                  className="rounded-xl border border-slate-800/90 bg-[#040814] p-4 space-y-2.5"
+                  className="rounded border border-sky-400/20 bg-[#020611]/80 p-4 space-y-2.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
+                        <span
+                          className={`h-2 w-2 rounded-full shrink-0 ${
+                            configured
+                              ? "bg-[#3DDC97] shadow-[0_0_8px_#3DDC97]"
+                              : "bg-slate-600"
+                          }`}
+                        />
                         <span className="text-sm font-semibold text-white">{meta.name}</span>
                         <span className="text-[11px] text-slate-300 font-mono">{meta.tier}</span>
                       </div>
@@ -257,12 +286,12 @@ export default function SettingsPage() {
 
                     <div className="flex items-center gap-2">
                       {configured ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-mono text-emerald-300">
+                        <span className="inline-flex items-center gap-1 rounded border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-mono text-emerald-300">
                           <CheckCircle2 className="h-3 w-3" />
-                          {summary?.source === "user" ? "Vault" : "Env"} {summary?.hint}
+                          Connected ({summary?.source === "user" ? "Vault" : "Env"} {summary?.hint})
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/70 px-2.5 py-0.5 text-[11px] font-mono text-slate-300">
+                        <span className="inline-flex items-center gap-1 rounded border border-sky-400/20 bg-[#020611] px-2.5 py-0.5 text-[11px] font-mono text-slate-300">
                           <XCircle className="h-3 w-3" />
                           Not Set
                         </span>
@@ -271,7 +300,7 @@ export default function SettingsPage() {
                         href={meta.portalUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[11px] text-cyan-400 hover:underline"
+                        className="text-[11px] text-cyan-300 hover:underline"
                       >
                         Get Key &rarr;
                       </a>
@@ -290,27 +319,27 @@ export default function SettingsPage() {
                           ? `Enter new key to replace (${summary?.hint})`
                           : meta.placeholder
                       }
-                      className="flex-1 rounded-lg border border-slate-700 bg-[#070d1c] px-3 py-2 text-xs font-mono text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
+                      className="flex-1 rounded border border-sky-400/25 bg-[#020611]/90 px-3 py-2 text-xs font-mono text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
                     />
                     <div className="flex items-center gap-2">
-                      <button
+                      <NeonButton
                         type="button"
                         disabled={
                           savingProvider === meta.id || !(inputs[meta.id] ?? "").trim()
                         }
                         onClick={() => saveKey(meta.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-40"
+                        className="!px-3.5 !py-2 !text-xs"
                       >
                         <Save className="h-3.5 w-3.5" />
                         {savingProvider === meta.id ? "Saving..." : "Save"}
-                      </button>
+                      </NeonButton>
                       {summary?.source === "user" && (
                         <button
                           type="button"
                           disabled={savingProvider === meta.id}
                           onClick={() => removeKey(meta.id)}
                           title="Remove from your vault"
-                          className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:border-rose-500/50 hover:text-rose-400"
+                          className="rounded border border-sky-400/25 p-2 text-slate-300 hover:border-rose-500/60 hover:text-rose-400 transition"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -321,12 +350,14 @@ export default function SettingsPage() {
               );
             })}
           </div>
-        </div>
+        </GlassCard>
 
         {/* Right Column: Quotas, Email Test, Sync Logs */}
         <div className="space-y-6">
-          <div className="rounded-xl border border-slate-800 bg-[#070d1c] p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-white">Live API Quota Meters</h2>
+          <GlassCard className="p-5 space-y-4">
+            <h2 className="font-display text-xs uppercase tracking-[0.14em] text-white">
+              Live API Quota Meters
+            </h2>
             <div className="space-y-3">
               {(data?.quotas ?? []).map((q) => {
                 const pct = Math.min(100, Math.round((q.used / q.limit) * 100));
@@ -334,14 +365,14 @@ export default function SettingsPage() {
                   <div key={q.provider}>
                     <div className="flex justify-between text-xs mb-1">
                       <span className="text-slate-200">{q.label}</span>
-                      <span className="font-mono text-slate-300">
+                      <span className="font-mono text-cyan-300">
                         {q.used} / {q.limit} ({q.remaining} left)
                       </span>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-[#020611] border border-sky-400/20 overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${
-                          pct > 85 ? "bg-rose-500" : pct > 60 ? "bg-amber-500" : "bg-cyan-400"
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          pct > 85 ? "bg-rose-500" : pct > 60 ? "bg-amber-400" : "bg-cyan-400 shadow-[0_0_8px_#22D3EE]"
                         }`}
                         style={{ width: `${pct}%` }}
                       />
@@ -352,28 +383,31 @@ export default function SettingsPage() {
             </div>
 
             <div className="pt-2 flex flex-wrap gap-2">
-              <button
+              <NeonButton
                 type="button"
                 disabled={busyEmail}
                 onClick={sendTestEmail}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
+                className="!px-3.5 !py-2 !text-xs"
               >
                 <Mail className="h-3.5 w-3.5" />
                 Test Resend Email
-              </button>
-              <button
+              </NeonButton>
+              <NeonButton
                 type="button"
+                variant="outline"
                 onClick={load}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3.5 py-2 text-xs text-slate-200 hover:bg-slate-800"
+                className="!px-3.5 !py-2 !text-xs"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Refresh
-              </button>
+              </NeonButton>
             </div>
-          </div>
+          </GlassCard>
 
-          <div className="rounded-xl border border-slate-800 bg-[#070d1c] p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-white">Recent Cron &amp; Sync Runs</h2>
+          <GlassCard className="p-5 space-y-3">
+            <h2 className="font-display text-xs uppercase tracking-[0.14em] text-white">
+              Recent Cron &amp; Sync Runs
+            </h2>
             {(data?.recentRuns ?? []).length === 0 ? (
               <p className="text-xs text-slate-300">No sync runs logged yet.</p>
             ) : (
@@ -381,7 +415,7 @@ export default function SettingsPage() {
                 {data!.recentRuns.map((run) => (
                   <div
                     key={run.id}
-                    className="rounded-lg border border-slate-800 bg-[#040814] px-3 py-2 text-xs"
+                    className="rounded border border-sky-400/20 bg-[#020611]/80 px-3 py-2 text-xs"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-semibold text-slate-200">{run.jobName}</span>
@@ -405,7 +439,7 @@ export default function SettingsPage() {
                 ))}
               </div>
             )}
-          </div>
+          </GlassCard>
         </div>
       </div>
     </SocShell>

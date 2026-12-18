@@ -1,10 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Printer } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { NeonButton, NeonLink } from "@/components/ui/NeonButton";
+import { CountUpStat } from "@/components/motion/CountUpStat";
 import {
   ChartCard,
   HorizontalBarChart,
@@ -112,50 +114,48 @@ export default function WeeklySummaryPage() {
       subtitle="7-day briefing combining CVE priority, daily vulnerability trends, threat feed ingestion & malware leaders"
       actions={
         <div className="flex items-center gap-2">
-          <Link
-            href="/console"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-100 hover:border-sky-500/50"
-          >
+          <NeonLink href="/console" variant="outline" className="px-3 py-1.5 text-xs">
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Console
-          </Link>
-          <button
+            <span>Back to Console</span>
+          </NeonLink>
+          <NeonButton
             type="button"
+            variant="primary"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500"
+            className="px-3 py-1.5 text-xs"
           >
             <Printer className="h-3.5 w-3.5" />
-            Print / Save PDF
-          </button>
+            <span>Print / Save PDF</span>
+          </NeonButton>
         </div>
       }
     >
       {/* Weekly Snapshot Strip */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-4">
-          <p className="text-xs text-slate-300">Tracked CVEs</p>
-          <p className="mt-1 text-2xl font-bold text-white">
-            {(data?.stats.totalCves ?? 0).toLocaleString()}
+        <GlassCard className="p-4">
+          <p className="font-hud text-xs uppercase tracking-wider text-[#8FA9CC]">Tracked CVEs</p>
+          <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+            <CountUpStat to={data?.stats.totalCves ?? 0} />
           </p>
-        </div>
-        <div className="rounded-xl border border-rose-500/25 bg-slate-900/65 p-4">
-          <p className="text-xs text-rose-300">Critical CVEs</p>
-          <p className="mt-1 text-2xl font-bold text-white">
-            {(data?.stats.criticalCves ?? 0).toLocaleString()}
+        </GlassCard>
+        <GlassCard glowColor="rgba(255, 59, 92, 0.2)" className="border-[#FF3B5C]/30 p-4">
+          <p className="font-hud text-xs uppercase tracking-wider text-[#FF3B5C]">Critical CVEs</p>
+          <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+            <CountUpStat to={data?.stats.criticalCves ?? 0} />
           </p>
-        </div>
-        <div className="rounded-xl border border-amber-500/25 bg-slate-900/65 p-4">
-          <p className="text-xs text-amber-300">New KEV (7d)</p>
-          <p className="mt-1 text-2xl font-bold text-white">
-            {(analytics?.todayStrip.newKev7d ?? 0).toLocaleString()}
+        </GlassCard>
+        <GlassCard glowColor="rgba(255, 210, 74, 0.2)" className="border-[#FFD24A]/30 p-4">
+          <p className="font-hud text-xs uppercase tracking-wider text-[#FFD24A]">New KEV (7d)</p>
+          <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+            <CountUpStat to={analytics?.todayStrip.newKev7d ?? 0} />
           </p>
-        </div>
-        <div className="rounded-xl border border-sky-500/25 bg-slate-900/65 p-4">
-          <p className="text-xs text-sky-300">KEV Due ≤14d</p>
-          <p className="mt-1 text-2xl font-bold text-white">
-            {(analytics?.todayStrip.kevDue14d ?? 0).toLocaleString()}
+        </GlassCard>
+        <GlassCard glowColor="rgba(34, 211, 238, 0.2)" className="border-cyan-400/30 p-4">
+          <p className="font-hud text-xs uppercase tracking-wider text-[#22D3EE]">KEV Due ≤14d</p>
+          <p className="mt-1 font-display text-2xl font-bold text-[#E6F1FF]">
+            <CountUpStat to={analytics?.todayStrip.kevDue14d ?? 0} />
           </p>
-        </div>
+        </GlassCard>
       </div>
 
       {/* Best 4 Charts */}

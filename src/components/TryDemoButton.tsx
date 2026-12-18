@@ -4,14 +4,16 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Play } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { NeonButton } from "@/components/ui/NeonButton";
 
 export function TryDemoButton({
   label = "Try Demo",
   className,
+  variant = "outline",
 }: {
   label?: string;
   className?: string;
+  variant?: "primary" | "outline" | "ghost";
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -35,17 +37,15 @@ export function TryDemoButton({
   }
 
   return (
-    <button
+    <NeonButton
       type="button"
+      variant={variant}
       disabled={loading}
       onClick={startGuestDemo}
-      className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg border border-sky-400/50 bg-sky-500/15 px-5 py-2.5 text-sm font-semibold text-sky-200 hover:bg-sky-500/25 hover:text-white transition-colors disabled:opacity-60 cursor-pointer",
-        className
-      )}
+      className={className}
     >
-      <Play className="h-4 w-4 fill-current" />
-      <span>{loading ? "Launching Guest Demo..." : label}</span>
-    </button>
+      <Play className="h-3.5 w-3.5 fill-current" />
+      <span>{loading ? "Initializing Demo..." : label}</span>
+    </NeonButton>
   );
 }

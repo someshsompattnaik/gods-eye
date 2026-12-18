@@ -3,6 +3,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb, iocs, cves, ipEnrichments, isDatabaseConfigured } from "@/db";
 import { validateAndClassifyIp } from "@/lib/security/ip-guard";
 import { lookupInternetDb, type InternetDbResult } from "@/lib/connectors/internetdb";
+import { lookupShodanHost, type ShodanHostResult } from "@/lib/connectors/shodan";
 import { lookupAbuseIpDb, type AbuseIpDbResult } from "@/lib/connectors/abuseipdb";
 import { lookupGeoAndRdap, type IpGeoRdapResult } from "@/lib/connectors/ipinfo";
 import {
@@ -60,6 +61,7 @@ export interface IpTriageReport {
   otx: OtxIpResult | null;
   virusTotal: VirusTotalIpResult | null;
   greyNoise: GreyNoiseResult | null;
+  shodan: ShodanHostResult | null;
   matchedIocs: MatchedLocalIoc[];
   matchedCves: CrossLinkedCve[];
   updatedAt: string;
@@ -203,12 +205,15 @@ export async function triageSingleIp(
       otx: null,
       virusTotal: null,
       greyNoise: null,
+      shodan: null,
       matchedIocs: [],
       matchedCves: [],
       updatedAt: new Date().toISOString(),
       fromCache: false,
     };
   }
+
+  const includeDeep = options?.deepCheck !== false;
 
   if (isDatabaseConfigured() && options?.userId && !options?.guestMode && !options?.forceRefresh) {
     try {
@@ -221,8 +226,9 @@ export async function triageSingleIp(
 
       if (existing) {
         const ageMs = Date.now() - existing.updatedAt.getTime();
-        const hasTier2 = Boolean(existing.tier2Data);
-        if (ageMs < 12 * 3600 * 1000 && (!options?.deepCheck || hasTier2)) {
+        const t2Raw = (existing.tier2Data ?? null) as Record<string, unknown> | null;
+        const hasTier2 = Boolean(t2Raw && "shodan" in t2Raw);
+        if (ageMs < 12 * 3600 * 1000 && (!includeDeep || hasTier2)) {
           const t1 = existing.tier1Data as {
             geo?: IpGeoRdapResult;
             internetDb?: InternetDbResult;
@@ -232,6 +238,7 @@ export async function triageSingleIp(
           const t2 = (existing.tier2Data ?? {}) as {
             virusTotal?: VirusTotalIpResult;
             greyNoise?: GreyNoiseResult;
+            shodan?: ShodanHostResult;
           };
           const sum = existing.summary as {
             reasons?: string[];
@@ -280,6 +287,7 @@ export async function triageSingleIp(
             otx: t1.otx ?? null,
             virusTotal: t2.virusTotal ?? null,
             greyNoise: t2.greyNoise ?? null,
+            shodan: t2.shodan ?? null,
             matchedIocs: cachedIocs,
             matchedCves: cachedCves,
             updatedAt: existing.updatedAt.toISOString(),
@@ -296,24 +304,22 @@ export async function triageSingleIp(
     ? ({} as Awaited<ReturnType<typeof resolveAllKeysForUser>>)
     : await resolveAllKeysForUser(options?.userId);
 
-  const [geoRes, internetDbRes, abuseRes, otxRes, localHits] = await Promise.all([
-    lookupGeoAndRdap(ip, keys.ipinfo),
-    lookupInternetDb(ip),
-    lookupAbuseIpDb(ip, keys.abuseipdb),
-    lookupOtxIp(ip, keys.otx),
-    findLocalIocHits(ip),
-  ]);
-
-  const matchedCves = await crossLinkCves(internetDbRes.vulns);
-
-  let virusTotal: VirusTotalIpResult | null = null;
-  let greyNoise: GreyNoiseResult | null = null;
-  if (options?.deepCheck) {
-    [virusTotal, greyNoise] = await Promise.all([
-      lookupVirusTotalIp(ip, keys.virustotal),
-      lookupGreyNoiseIp(ip, keys.greynoise),
+  const [geoRes, internetDbRes, abuseRes, otxRes, localHits, virusTotal, greyNoise, shodan] =
+    await Promise.all([
+      lookupGeoAndRdap(ip, keys.ipinfo),
+      lookupInternetDb(ip),
+      lookupAbuseIpDb(ip, keys.abuseipdb),
+      lookupOtxIp(ip, keys.otx),
+      findLocalIocHits(ip),
+      includeDeep ? lookupVirusTotalIp(ip, keys.virustotal) : Promise.resolve(null),
+      includeDeep ? lookupGreyNoiseIp(ip, keys.greynoise) : Promise.resolve(null),
+      includeDeep ? lookupShodanHost(ip, keys.shodan) : Promise.resolve(null),
     ]);
-  }
+
+  const combinedVulns = Array.from(
+    new Set([...internetDbRes.vulns, ...(shodan?.available ? shodan.vulns : [])])
+  );
+  const matchedCves = await crossLinkCves(combinedVulns);
 
   const maxLocalConf = localHits.reduce((m, i) => Math.max(m, i.confidence), 0);
   const localSources = Array.from(new Set(localHits.map((i) => i.source)));
@@ -329,7 +335,7 @@ export async function triageSingleIp(
     vtMalicious: virusTotal?.available ? virusTotal.malicious : 0,
     vtSuspicious: virusTotal?.available ? virusTotal.suspicious : 0,
     vtChecked: Boolean(virusTotal?.available),
-    internetDbVulnCount: internetDbRes.vulns.length,
+    internetDbVulnCount: combinedVulns.length,
     kevMatchedCount,
     otxPulseCount: otxRes.available ? otxRes.pulseCount : 0,
     otxAvailable: otxRes.available,
@@ -356,7 +362,7 @@ export async function triageSingleIp(
             abuseIpDb: abuseRes,
             otx: otxRes,
           },
-          tier2Data: options?.deepCheck ? { virusTotal, greyNoise } : null,
+          tier2Data: includeDeep ? { virusTotal, greyNoise, shodan } : null,
           matchedIocs: localHits as unknown as Array<Record<string, unknown>>,
           matchedCves: matchedCves as unknown as Array<Record<string, unknown>>,
           updatedAt: now,
@@ -373,7 +379,7 @@ export async function triageSingleIp(
               abuseIpDb: abuseRes,
               otx: otxRes,
             },
-            ...(options?.deepCheck ? { tier2Data: { virusTotal, greyNoise } } : {}),
+            ...(includeDeep ? { tier2Data: { virusTotal, greyNoise, shodan } } : {}),
             matchedIocs: localHits as unknown as Array<Record<string, unknown>>,
             matchedCves: matchedCves as unknown as Array<Record<string, unknown>>,
             updatedAt: now,
@@ -397,6 +403,7 @@ export async function triageSingleIp(
     otx: otxRes,
     virusTotal,
     greyNoise,
+    shodan,
     matchedIocs: localHits,
     matchedCves,
     updatedAt: now.toISOString(),

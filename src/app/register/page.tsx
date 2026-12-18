@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, KeyRound, Mail, RefreshCw, Send } from "lucide-react";
-import { GodsEyeLogo } from "@/components/GodsEyeLogo";
+import { CheckCircle2, KeyRound, Mail, RefreshCw, Send } from "lucide-react";
+import { AuthSplitShell } from "@/components/AuthSplitShell";
+import { TryDemoButton } from "@/components/TryDemoButton";
+import { NeonButton } from "@/components/ui/NeonButton";
 
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
@@ -49,147 +51,137 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#04070f] p-4">
-      <div className="w-full max-w-md space-y-6">
-        <div className="rounded-2xl border border-slate-800 bg-[#080e1c] p-6 sm:p-8 shadow-2xl">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white mb-5"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back
-          </Link>
-
-          <div className="flex items-center gap-2.5 mb-6">
-            <GodsEyeLogo className="h-8 w-8" />
-            <div>
-              <h1 className="text-lg font-bold text-white">GOD&apos;S Eye</h1>
-              <p className="text-xs text-slate-300">Verify email to create your account</p>
-            </div>
+    <AuthSplitShell
+      title="Create Account"
+      subtitle="Verify email to unlock operator access"
+      terminalLine="> VERIFYING DOMAIN MX & ISSUING INVITE..."
+      scanning={loading}
+      glitchError={Boolean(error)}
+    >
+      {!sentTo ? (
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block font-hud text-xs uppercase tracking-wider text-[#8FA9CC] mb-1.5">
+              Email Address
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              placeholder="you@gmail.com or you@company.com"
+              className="w-full rounded border border-sky-400/25 bg-[#020611]/90 px-3.5 py-2.5 font-mono text-sm text-[#E6F1FF] placeholder-[#8FA9CC]/60 focus:border-[#22D3EE] focus:shadow-[0_2px_14px_rgba(34,211,238,0.28)] focus:outline-none"
+            />
+            <p className="mt-1.5 text-[11px] text-[#8FA9CC] leading-relaxed">
+              We&apos;ll send an account creation link to this inbox. Click it to set your details and password.
+            </p>
           </div>
 
-          {!sentTo ? (
-            <form onSubmit={onSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Email Address
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  placeholder="you@gmail.com or you@company.com"
-                  className="w-full rounded-lg border border-slate-700 bg-[#04070f] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-sky-500 focus:outline-none"
-                />
-                <p className="mt-1.5 text-[11px] text-slate-300 leading-relaxed">
-                  We&apos;ll send an account creation link to this inbox. Click the link in your email to enter your details and set a password.
-                </p>
-              </div>
+          <div className="flex items-start gap-2.5 rounded border border-cyan-400/30 bg-[#1E90FF]/10 px-3.5 py-2.5 text-[11px] text-[#E6F1FF] leading-relaxed">
+            <KeyRound className="h-4 w-4 text-[#22D3EE] shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-[#7DD3FC]">Bring Your Own API Keys:</strong> After creating your account, add your own API keys (NVD, AbuseIPDB, VirusTotal, abuse.ch, etc.) in{" "}
+              <strong className="text-[#22D3EE]">API Key Vault</strong> to use this platform.
+            </span>
+          </div>
 
-              <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-[11px] text-sky-100 leading-relaxed">
-                <KeyRound className="h-4 w-4 text-sky-300 shrink-0 mt-0.5" />
-                <span>
-                  <strong className="text-white">Bring Your Own API Keys:</strong> After creating your account, you will need to add your own API keys (NVD, AbuseIPDB, VirusTotal, abuse.ch, etc.) in{" "}
-                  <strong className="text-sky-300">API Keys &amp; Settings</strong> to use this platform.
-                </span>
-              </div>
-
-              {error && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                  {error}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors"
-              >
-                <Send className="h-4 w-4" />
-                {loading ? "Sending Verification Link..." : "Send Account Creation Link"}
-              </button>
-            </form>
-          ) : (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 space-y-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  Verification Link Sent
-                </div>
-                <p className="text-xs text-slate-200 leading-relaxed">
-                  We sent an account creation link to{" "}
-                  <strong className="font-mono text-white">{sentTo}</strong>. Open the email and click{" "}
-                  <strong>Create My Account</strong> to continue.
-                </p>
-                <p className="text-[11px] text-slate-300">Link expires in 30 minutes.</p>
-              </div>
-
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 space-y-1">
-                <div className="font-semibold text-amber-300">
-                  Check Your SPAM / Junk Folder
-                </div>
-                <p className="text-[11px] text-amber-100/90 leading-relaxed">
-                  If the email isn&apos;t in your main inbox within 1 minute, check your{" "}
-                  <strong className="text-white">SPAM / Junk</strong> or{" "}
-                  <strong className="text-white">Promotions</strong> folder and mark it{" "}
-                  <strong className="text-white">&ldquo;Not spam&rdquo;</strong> so the signup link is clickable.
-                </p>
-              </div>
-
-              {devSignupUrl && (
-                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs space-y-1.5">
-                  <div className="font-semibold text-amber-300">Local Dev Shortcut</div>
-                  {devReason && <p className="text-[11px] text-amber-200">{devReason}</p>}
-                  <Link
-                    href={devSignupUrl}
-                    className="inline-flex items-center gap-1.5 font-mono text-sky-300 underline break-all"
-                  >
-                    <Mail className="h-3.5 w-3.5 shrink-0" />
-                    Open Verification Signup Page →
-                  </Link>
-                </div>
-              )}
-
-              {error && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                  {error}
-                </div>
-              )}
-
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => requestSignupLink(sentTo)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-xs font-medium text-slate-200 hover:border-sky-500 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-                  Resend Link
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSentTo(null);
-                    setDevSignupUrl(null);
-                    setError(null);
-                  }}
-                  className="flex-1 rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-xs font-medium text-slate-300 hover:text-white"
-                >
-                  Use Different Email
-                </button>
-              </div>
+          {error && (
+            <div className="hud-chamfer-sm border border-[#FF3B5C]/55 bg-[#FF3B5C]/15 px-3 py-2 font-mono text-xs text-[#FF3B5C]">
+              &gt; {error}
             </div>
           )}
 
-          <div className="mt-6 border-t border-slate-800 pt-4 flex items-center justify-between text-xs text-slate-300">
-            <span>Already have an account?</span>
-            <Link href="/login" className="text-sky-400 hover:text-sky-300 font-medium">
-              Log In
-            </Link>
+          <NeonButton type="submit" variant="primary" disabled={loading} className="w-full py-2.5">
+            <Send className="h-4 w-4" />
+            <span>{loading ? "Dispatching Link..." : "Send Account Creation Link"}</span>
+          </NeonButton>
+
+          <TryDemoButton
+            label="Continue as Guest Demo"
+            variant="ghost"
+            className="w-full py-2 text-xs"
+          />
+        </form>
+      ) : (
+        <div className="space-y-4">
+          <div className="rounded border border-[#3DDC97]/40 bg-[#3DDC97]/10 p-4 space-y-2">
+            <div className="flex items-center gap-2 font-hud text-sm font-bold uppercase tracking-wider text-[#3DDC97]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              Verification Link Dispatched
+            </div>
+            <p className="text-xs text-[#E6F1FF] leading-relaxed">
+              Account creation link sent to{" "}
+              <strong className="font-mono text-[#7DD3FC]">{sentTo}</strong>. Open the email and click{" "}
+              <strong>Create My Account</strong> to continue.
+            </p>
+            <p className="font-mono text-[11px] text-[#8FA9CC]">Expires in 30 minutes.</p>
+          </div>
+
+          <div className="rounded border border-[#FFD24A]/45 bg-[#FFD24A]/10 px-4 py-3 text-xs text-[#FFD24A] space-y-1">
+            <div className="font-hud text-xs uppercase tracking-wider font-bold text-[#FFD24A]">
+              Check Your SPAM / Junk Folder
+            </div>
+            <p className="text-[11px] text-[#E6F1FF]/90 leading-relaxed">
+              If the email isn&apos;t in your main inbox within 1 minute, check your{" "}
+              <strong className="text-white">SPAM / Junk</strong> or{" "}
+              <strong className="text-white">Promotions</strong> folder and mark it{" "}
+              <strong className="text-white">&ldquo;Not spam&rdquo;</strong> so the signup link is clickable.
+            </p>
+          </div>
+
+          {devSignupUrl && (
+            <div className="rounded border border-cyan-400/35 bg-[#1E90FF]/10 p-3.5 text-xs space-y-1.5">
+              <div className="font-mono font-semibold text-[#7DD3FC]">LOCAL DEV SHORTCUT</div>
+              {devReason && <p className="text-[11px] text-[#8FA9CC]">{devReason}</p>}
+              <Link
+                href={devSignupUrl}
+                className="inline-flex items-center gap-1.5 font-mono text-[#22D3EE] underline break-all"
+              >
+                <Mail className="h-3.5 w-3.5 shrink-0" />
+                Open Verification Signup Page →
+              </Link>
+            </div>
+          )}
+
+          {error && (
+            <div className="hud-chamfer-sm border border-[#FF3B5C]/55 bg-[#FF3B5C]/15 px-3 py-2 font-mono text-xs text-[#FF3B5C]">
+              &gt; {error}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <NeonButton
+              type="button"
+              variant="outline"
+              disabled={loading}
+              onClick={() => requestSignupLink(sentTo)}
+              className="flex-1"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              <span>Resend Link</span>
+            </NeonButton>
+            <NeonButton
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setSentTo(null);
+                setDevSignupUrl(null);
+                setError(null);
+              }}
+              className="flex-1"
+            >
+              <span>Different Email</span>
+            </NeonButton>
           </div>
         </div>
+      )}
+
+      <div className="mt-5 border-t border-sky-400/20 pt-4 flex items-center justify-between text-xs text-[#8FA9CC]">
+        <span>Already registered?</span>
+        <Link href="/login" className="font-hud uppercase tracking-wider text-[#22D3EE] font-semibold hover:underline">
+          Log In
+        </Link>
       </div>
-    </div>
+    </AuthSplitShell>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { Download } from "lucide-react";
+import { GodsEye } from "@/components/GodsEye";
+import { GlassCard } from "@/components/ui/GlassCard";
 
 async function downloadSvgElementAsPng(svg: SVGSVGElement, title: string, filename: string) {
   const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -118,11 +120,13 @@ export function ChartCard({
   }
 
   return (
-    <div className="rounded-xl border border-slate-800/90 bg-slate-900/65 p-4 flex flex-col">
+    <GlassCard className="p-4 flex flex-col">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-100 truncate">{title}</h3>
-          {subtitle && <p className="mt-0.5 text-xs text-slate-300">{subtitle}</p>}
+          <h3 className="font-hud text-sm font-bold tracking-wide uppercase text-[#E6F1FF] truncate">
+            {title}
+          </h3>
+          {subtitle && <p className="mt-0.5 text-xs text-[#8FA9CC]">{subtitle}</p>}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {headerAction}
@@ -132,7 +136,7 @@ export function ChartCard({
               onClick={handleExport}
               disabled={exporting}
               title="Download chart as PNG"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-950/80 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-300 disabled:opacity-50"
+              className="inline-flex items-center gap-1 hud-chamfer-sm border border-sky-400/35 bg-[#020611]/90 px-2 py-1 font-mono text-[10px] uppercase tracking-wider font-medium text-[#7DD3FC] hover:border-cyan-400 hover:text-white disabled:opacity-50 cursor-pointer"
             >
               <Download className="h-3 w-3" />
               PNG
@@ -143,16 +147,19 @@ export function ChartCard({
 
       <div ref={containerRef} className="flex-1 min-h-[210px] flex flex-col justify-center">
         {loading ? (
-          <div className="h-[210px] w-full animate-pulse rounded-lg border border-slate-800 bg-slate-950/70" />
+          <div className="h-[210px] w-full animate-pulse rounded border border-sky-400/20 bg-gradient-to-r from-[#020611] via-[#0B3A8F]/25 to-[#020611] flex items-center justify-center">
+            <GodsEye variant="loader" size={48} />
+          </div>
         ) : isEmpty ? (
-          <div className="flex h-[210px] items-center justify-center rounded-lg border border-dashed border-slate-800 bg-slate-950/40 text-xs text-slate-300">
-            {emptyMessage}
+          <div className="flex h-[210px] flex-col items-center justify-center gap-2 rounded border border-dashed border-sky-400/25 bg-[#020611]/55 text-xs text-[#8FA9CC]">
+            <GodsEye variant="closed" size={56} />
+            <span className="font-mono text-[11px]">{emptyMessage}</span>
           </div>
         ) : (
           children
         )}
       </div>
-    </div>
+    </GlassCard>
   );
 }
 
