@@ -119,6 +119,28 @@ function getEnvKeyForProvider(provider: ApiProvider): string | null {
   return val;
 }
 
+export async function userExistsByEmail(rawEmail: string): Promise<boolean> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!email) return false;
+
+  if (isDatabaseConfigured()) {
+    const db = getDb();
+    const existing = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+    return existing.length > 0;
+  }
+
+  if (canUseLocalDevStore()) {
+    const store = readDevStore();
+    return store.users.some((u) => u.email.toLowerCase() === email);
+  }
+
+  return false;
+}
+
 export async function createUserAccount(input: {
   name: string;
   email: string;

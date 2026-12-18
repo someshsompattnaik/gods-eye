@@ -10,6 +10,7 @@ import {
 import { computeCvePriorityScore, matchesWatchlistRule } from "../scoring/cve-priority";
 import { computeIpRiskVerdict } from "../scoring/ip-risk";
 import {
+  createSignupToken,
   decryptApiKey,
   encryptApiKey,
   generateResetToken,
@@ -17,6 +18,7 @@ import {
   hashResetToken,
   maskApiKey,
   verifyPassword,
+  verifySignupToken,
 } from "../security/crypto";
 import { buildIocsExcelBuffer, defangIndicator } from "../export/excel";
 import { buildCveAdvisoryDocxBuffer } from "../export/word";
@@ -377,4 +379,19 @@ test("Dashboard analytics range parser and fixed palette consistency", () => {
   assert.equal(getSeverityColor("LOW"), SEVERITY_COLORS.LOW);
   assert.equal(getSourceColor("threatfox"), SOURCE_COLORS.threatfox);
   assert.equal(getVerdictColor("MALICIOUS"), "#f43f5e");
+});
+
+test("Encrypted signup verification tokens round-trip, reject tampering, and reject expiry", () => {
+  const tok = createSignupToken("New.Analyst@Gmail.com", 30);
+  const ok = verifySignupToken(tok);
+  assert.equal(ok.valid, true);
+  if (ok.valid) {
+    assert.equal(ok.email, "new.analyst@gmail.com");
+  }
+
+  const tampered = verifySignupToken(`${tok.slice(0, -4)}zzzz`);
+  assert.equal(tampered.valid, false);
+
+  const expired = verifySignupToken(createSignupToken("late@gmail.com", -1));
+  assert.equal(expired.valid, false);
 });

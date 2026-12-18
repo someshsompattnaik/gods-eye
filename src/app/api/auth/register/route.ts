@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createUserAccount } from "@/lib/storage/user-store";
 import { sendNewUserAdminNotification, sendWelcomeEmail } from "@/lib/notify/alerts";
-import { validateRegistrableEmail } from "@/lib/security/email-guard";
+import { verifySignupToken } from "@/lib/security/crypto";
 
-const RegisterSchema = z.object({
+const CompleteRegisterSchema = z.object({
+  token: z.string().trim().min(10, "Verification token is required"),
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
-  email: z.string().trim().email("Enter a valid email address").max(160),
   contact: z.string().trim().max(80).optional(),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
 });
@@ -14,7 +14,7 @@ const RegisterSchema = z.object({
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const parsed = RegisterSchema.safeParse(body);
+    const parsed = CompleteRegisterSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid registration details" },
@@ -22,19 +22,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const emailCheck = await validateRegistrableEmail(parsed.data.email);
-    if (!emailCheck.valid) {
+    const tokenCheck = verifySignupToken(parsed.data.token);
+    if (!tokenCheck.valid) {
       return NextResponse.json(
-        { error: emailCheck.reason || "Email domain cannot receive mail" },
+        { error: tokenCheck.reason },
         { status: 400 }
       );
     }
 
     const user = await createUserAccount({
-      ...parsed.data,
-      email: emailCheck.normalized,
+      name: parsed.data.name,
+      email: tokenCheck.email,
+      contact: parsed.data.contact,
+      password: parsed.data.password,
     });
-    const origin = new URL(request.url).origin;
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") ||
+      new URL(request.url).origin;
+
     const [welcomeRes, adminRes] = await Promise.all([
       sendWelcomeEmail({
         to: user.email,

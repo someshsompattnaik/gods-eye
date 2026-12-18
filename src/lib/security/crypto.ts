@@ -68,3 +68,52 @@ export function generateResetToken(): { rawToken: string; tokenHash: string } {
 export function hashResetToken(rawToken: string): string {
   return crypto.createHash("sha256").update(rawToken.trim()).digest("hex");
 }
+
+interface SignupTokenPayload {
+  typ: "signup_invite";
+  email: string;
+  exp: number;
+  jti: string;
+}
+
+export function createSignupToken(email: string, ttlMinutes = 30): string {
+  const payload: SignupTokenPayload = {
+    typ: "signup_invite",
+    email: email.trim().toLowerCase(),
+    exp: Date.now() + ttlMinutes * 60_000,
+    jti: crypto.randomBytes(8).toString("hex"),
+  };
+  const encrypted = encryptApiKey(JSON.stringify(payload));
+  return Buffer.from(encrypted, "utf8").toString("base64url");
+}
+
+export function verifySignupToken(
+  rawToken: string
+): { valid: true; email: string } | { valid: false; reason: string } {
+  try {
+    const trimmed = rawToken.trim();
+    if (!trimmed) {
+      return { valid: false, reason: "Missing account verification token." };
+    }
+    const encrypted = Buffer.from(trimmed, "base64url").toString("utf8");
+    const decrypted = decryptApiKey(encrypted);
+    const parsed = JSON.parse(decrypted) as Partial<SignupTokenPayload>;
+    if (
+      parsed.typ !== "signup_invite" ||
+      typeof parsed.email !== "string" ||
+      !parsed.email.includes("@") ||
+      typeof parsed.exp !== "number"
+    ) {
+      return { valid: false, reason: "Invalid account verification link." };
+    }
+    if (Date.now() > parsed.exp) {
+      return {
+        valid: false,
+        reason: "This account creation link has expired. Request a new link on Sign Up.",
+      };
+    }
+    return { valid: true, email: parsed.email.trim().toLowerCase() };
+  } catch {
+    return { valid: false, reason: "Invalid or corrupted account creation link." };
+  }
+}

@@ -1,4 +1,5 @@
 import "server-only";
+import nodemailer from "nodemailer";
 import { Resend } from "resend";
 
 export interface CveAlertDigestItem {
@@ -18,11 +19,170 @@ function escapeHtml(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
+function cleanEnv(raw: string | undefined | null): string | undefined {
+  const val = raw?.trim().replace(/^["']+|["']+$/g, "");
+  return val || undefined;
+}
+
 function resolveResendConfig(overrideKey?: string | null) {
-  const apiKey = overrideKey?.trim().replace(/^["']+|["']+$/g, "") || process.env.RESEND_API_KEY?.trim().replace(/^["']+|["']+$/g, "");
-  const cleanedFrom = process.env.ALERT_FROM_EMAIL?.trim().replace(/^["']+|["']+$/g, "");
-  const from = cleanedFrom || "Gods Eye <onboarding@resend.dev>";
+  const apiKey = cleanEnv(overrideKey) || cleanEnv(process.env.RESEND_API_KEY);
+  const from = cleanEnv(process.env.ALERT_FROM_EMAIL) || "GOD'S Eye <onboarding@resend.dev>";
   return { apiKey, from };
+}
+
+function resolveGmailSmtpConfig() {
+  const user = cleanEnv(process.env.GMAIL_USER);
+  const passRaw = cleanEnv(process.env.GMAIL_APP_PASSWORD);
+  const pass = passRaw?.replace(/\s+/g, "");
+  if (!user || !pass) return null;
+  return { user, pass };
+}
+
+async function sendViaGmailSmtp(options: {
+  user: string;
+  pass: string;
+  to: string[];
+  subject: string;
+  html: string;
+}): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    const transporter = nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: {
+        user: options.user,
+        pass: options.pass,
+      },
+    });
+    await transporter.sendMail({
+      from: `GOD'S Eye <${options.user}>`,
+      to: options.to.join(", "),
+      subject: options.subject,
+      html: options.html,
+    });
+    return { sent: true };
+  } catch (err) {
+    return {
+      sent: false,
+      reason: err instanceof Error ? err.message : "Gmail SMTP delivery failed",
+    };
+  }
+}
+
+export async function deliverEmail(options: {
+  to: string[];
+  subject: string;
+  html: string;
+  overrideResendKey?: string | null;
+}): Promise<{ sent: boolean; reason?: string; provider?: "gmail" | "resend" }> {
+  const recipients = options.to.map((e) => e.trim()).filter(Boolean);
+  if (recipients.length === 0) {
+    return { sent: false, reason: "No recipient email address provided" };
+  }
+
+  const gmail = resolveGmailSmtpConfig();
+  const { apiKey, from } = resolveResendConfig(options.overrideResendKey);
+  const isResendSandbox = from.toLowerCase().includes("resend.dev");
+
+  // Prefer Gmail SMTP when configured and Resend is either unconfigured or in sandbox mode
+  if (gmail && (!apiKey || (isResendSandbox && !cleanEnv(options.overrideResendKey)))) {
+    const gmailRes = await sendViaGmailSmtp({
+      user: gmail.user,
+      pass: gmail.pass,
+      to: recipients,
+      subject: options.subject,
+      html: options.html,
+    });
+    if (gmailRes.sent) return { sent: true, provider: "gmail" };
+    if (!apiKey) return gmailRes;
+  }
+
+  if (apiKey) {
+    try {
+      const resend = new Resend(apiKey);
+      const { error } = await resend.emails.send({
+        from,
+        to: recipients,
+        subject: options.subject,
+        html: options.html,
+      });
+      if (!error) return { sent: true, provider: "resend" };
+
+      // Fallback to Gmail SMTP if Resend failed (e.g. sandbox domain limitation)
+      if (gmail) {
+        const gmailRes = await sendViaGmailSmtp({
+          user: gmail.user,
+          pass: gmail.pass,
+          to: recipients,
+          subject: options.subject,
+          html: options.html,
+        });
+        if (gmailRes.sent) return { sent: true, provider: "gmail" };
+      }
+
+      return { sent: false, reason: error.message };
+    } catch (err) {
+      if (gmail) {
+        const gmailRes = await sendViaGmailSmtp({
+          user: gmail.user,
+          pass: gmail.pass,
+          to: recipients,
+          subject: options.subject,
+          html: options.html,
+        });
+        if (gmailRes.sent) return { sent: true, provider: "gmail" };
+      }
+      return {
+        sent: false,
+        reason: err instanceof Error ? err.message : "Failed to send email via Resend",
+      };
+    }
+  }
+
+  if (gmail) {
+    const gmailRes = await sendViaGmailSmtp({
+      user: gmail.user,
+      pass: gmail.pass,
+      to: recipients,
+      subject: options.subject,
+      html: options.html,
+    });
+    return gmailRes.sent ? { sent: true, provider: "gmail" } : gmailRes;
+  }
+
+  return {
+    sent: false,
+    reason:
+      "Email sender is not configured yet (set GMAIL_USER + GMAIL_APP_PASSWORD or RESEND_API_KEY).",
+  };
+}
+
+export async function sendSignupVerificationEmail(options: {
+  to: string;
+  signupUrl: string;
+}): Promise<{ sent: boolean; reason?: string }> {
+  const html = `
+    <div style="font-family:system-ui,sans-serif;background:#090d16;color:#e5e7eb;padding:28px;border-radius:10px;">
+      <h2 style="margin:0 0 12px;color:#38bdf8;">GOD'S Eye — Verify Email &amp; Create Account</h2>
+      <p style="margin:0 0 16px;color:#cbd5e1;line-height:1.6;">
+        We received a request to create a GOD'S Eye account for <strong>${escapeHtml(options.to)}</strong>.
+        Click the button below to open your verified signup page and finish setting up your profile and password.
+      </p>
+      <a href="${escapeHtml(options.signupUrl)}" style="display:inline-block;background:#38bdf8;color:#020617;font-weight:700;padding:12px 20px;border-radius:8px;text-decoration:none;">
+        Create My Account →
+      </a>
+      <p style="margin:18px 0 0;font-size:12px;color:#94a3b8;line-height:1.5;">
+        This link expires in 30 minutes and can only be used once. If you didn&apos;t request this, you can safely ignore this email.
+      </p>
+    </div>
+  `;
+
+  return deliverEmail({
+    to: [options.to],
+    subject: "GOD'S Eye — Your Account Creation Link",
+    html,
+  });
 }
 
 export async function sendWelcomeEmail(options: {
@@ -30,12 +190,6 @@ export async function sendWelcomeEmail(options: {
   name: string;
   appUrl?: string;
 }): Promise<{ sent: boolean; reason?: string }> {
-  const { apiKey, from } = resolveResendConfig();
-  if (!apiKey) {
-    return { sent: false, reason: "RESEND_API_KEY is not configured" };
-  }
-
-  const resend = new Resend(apiKey);
   const consoleUrl = `${options.appUrl || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/console`;
 
   const html = `
@@ -47,26 +201,14 @@ export async function sendWelcomeEmail(options: {
       <a href="${escapeHtml(consoleUrl)}" style="display:inline-block;background:#38bdf8;color:#020617;font-weight:700;padding:10px 18px;border-radius:8px;text-decoration:none;">
         Open GOD'S Eye
       </a>
-      <p style="margin:24px 0 0;font-size:12px;color:#64748b;">Made With Love By Somesh Som Pattnaik</p>
     </div>
   `;
 
-  try {
-    const { error } = await resend.emails.send({
-      from,
-      to: [options.to],
-      subject: "Welcome to GOD'S Eye — Account Created",
-      html,
-    });
-
-    if (error) return { sent: false, reason: error.message };
-    return { sent: true };
-  } catch (err) {
-    return {
-      sent: false,
-      reason: err instanceof Error ? err.message : "Failed to send welcome email",
-    };
-  }
+  return deliverEmail({
+    to: [options.to],
+    subject: "Welcome to GOD'S Eye — Account Created",
+    html,
+  });
 }
 
 export async function sendNewUserAdminNotification(options: {
@@ -76,14 +218,7 @@ export async function sendNewUserAdminNotification(options: {
   role: string;
   appUrl?: string;
 }): Promise<{ sent: boolean; reason?: string }> {
-  const { apiKey, from } = resolveResendConfig();
-  const adminTo =
-    process.env.ADMIN_ALERT_EMAIL?.trim().replace(/^["']+|["']+$/g, "") ||
-    process.env.ALERT_TO_EMAIL?.trim().replace(/^["']+|["']+$/g, "");
-
-  if (!apiKey) {
-    return { sent: false, reason: "RESEND_API_KEY is not configured" };
-  }
+  const adminTo = cleanEnv(process.env.ADMIN_ALERT_EMAIL) || cleanEnv(process.env.ALERT_TO_EMAIL);
   if (!adminTo) {
     return {
       sent: false,
@@ -91,15 +226,14 @@ export async function sendNewUserAdminNotification(options: {
     };
   }
 
-  const resend = new Resend(apiKey);
-  const createdAt = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
+  const createdAt = `${new Date().toISOString().replace("T", " ").slice(0, 19)} UTC`;
   const adminUrl = `${options.appUrl || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/console`;
 
   const html = `
     <div style="font-family:system-ui,sans-serif;background:#090d16;color:#e5e7eb;padding:28px;border-radius:10px;">
       <h2 style="margin:0 0 12px;color:#38bdf8;">GOD'S Eye — New User Account Created</h2>
       <p style="margin:0 0 16px;color:#cbd5e1;line-height:1.6;">
-        A new operator account was just registered on GOD'S Eye.
+        A new verified operator account was just registered on GOD'S Eye.
       </p>
       <table style="width:100%;border-collapse:collapse;font-size:13px;background:#111827;border-radius:8px;overflow:hidden;">
         <tbody>
@@ -133,22 +267,11 @@ export async function sendNewUserAdminNotification(options: {
     </div>
   `;
 
-  try {
-    const { error } = await resend.emails.send({
-      from,
-      to: adminTo.split(",").map((e) => e.trim()).filter(Boolean),
-      subject: `[GOD'S Eye] New User Registered: ${options.userName} (${options.userEmail})`,
-      html,
-    });
-
-    if (error) return { sent: false, reason: error.message };
-    return { sent: true };
-  } catch (err) {
-    return {
-      sent: false,
-      reason: err instanceof Error ? err.message : "Failed to send admin signup alert",
-    };
-  }
+  return deliverEmail({
+    to: adminTo.split(","),
+    subject: `[GOD'S Eye] New User Registered: ${options.userName} (${options.userEmail})`,
+    html,
+  });
 }
 
 export async function sendPasswordResetEmail(options: {
@@ -157,12 +280,6 @@ export async function sendPasswordResetEmail(options: {
   resetUrl: string;
   resendApiKey?: string | null;
 }): Promise<{ sent: boolean; reason?: string }> {
-  const { apiKey, from } = resolveResendConfig(options.resendApiKey);
-  if (!apiKey) {
-    return { sent: false, reason: "RESEND_API_KEY is not configured" };
-  }
-
-  const resend = new Resend(apiKey);
   const html = `
     <div style="font-family:system-ui,sans-serif;background:#090d16;color:#e5e7eb;padding:28px;border-radius:10px;">
       <h2 style="margin:0 0 12px;color:#38bdf8;">GOD'S Eye — Password Reset</h2>
@@ -175,19 +292,15 @@ export async function sendPasswordResetEmail(options: {
       <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">
         If you did not request this, you can safely ignore this email.
       </p>
-      <p style="margin:16px 0 0;font-size:12px;color:#64748b;">Made With Love By Somesh Som Pattnaik</p>
     </div>
   `;
 
-  const { error } = await resend.emails.send({
-    from,
+  return deliverEmail({
     to: [options.to],
     subject: "GOD'S Eye — Reset Your Password",
     html,
+    overrideResendKey: options.resendApiKey,
   });
-
-  if (error) return { sent: false, reason: error.message };
-  return { sent: true };
 }
 
 export async function sendCveDigestEmail(
@@ -197,20 +310,17 @@ export async function sendCveDigestEmail(
   sent: boolean;
   reason?: string;
 }> {
-  const { apiKey, from } = resolveResendConfig(options?.resendApiKey);
-  const to = options?.toEmail?.trim() || process.env.ALERT_TO_EMAIL?.trim();
-
-  if (!apiKey || !to) {
+  const to = cleanEnv(options?.toEmail) || cleanEnv(process.env.ALERT_TO_EMAIL);
+  if (!to) {
     return {
       sent: false,
-      reason: "Resend API key (in Settings) and recipient email are required",
+      reason: "Recipient email is required",
     };
   }
   if (items.length === 0) {
     return { sent: false, reason: "No new alerts to send" };
   }
 
-  const resend = new Resend(apiKey);
   const kevCount = items.filter((i) => i.isKev).length;
   const subject = `[GOD'S Eye] ${items.length} Critical/Watchlist CVE Alert${
     items.length > 1 ? "s" : ""
@@ -256,19 +366,13 @@ export async function sendCveDigestEmail(
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      <p style="margin:20px 0 0;font-size:12px;color:#64748b;">Made With Love By Somesh Som Pattnaik</p>
     </div>
   `;
 
-  const { error } = await resend.emails.send({
-    from,
-    to: to.split(",").map((e) => e.trim()),
+  return deliverEmail({
+    to: to.split(","),
     subject,
     html,
+    overrideResendKey: options?.resendApiKey,
   });
-
-  if (error) {
-    return { sent: false, reason: error.message };
-  }
-  return { sent: true };
 }
