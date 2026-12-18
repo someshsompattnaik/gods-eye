@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { getUserProfile, isConfiguredAdminEmail } from "@/lib/storage/user-store";
 
 function safeCompareToken(provided: string | null | undefined, expected: string | undefined): boolean {
   if (!provided || !expected) return false;
@@ -52,6 +53,33 @@ export async function requireNonGuestSession() {
     };
   }
   return session;
+}
+
+export async function requireAdminSession() {
+  const session = await requireNonGuestSession();
+  if (!session.ok) return session;
+
+  // Always check fresh DB role + configured admin emails so demotions/promotions take effect immediately
+  let effectiveRole = session.role;
+  const profile = await getUserProfile(session.userId).catch(() => null);
+  if (profile) {
+    effectiveRole = profile.role;
+  }
+  if (effectiveRole !== "admin" && isConfiguredAdminEmail(profile?.email || session.email)) {
+    effectiveRole = "admin";
+  }
+
+  if (effectiveRole !== "admin") {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: "Administrator privileges required" },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { ...session, role: "admin" as const };
 }
 
 export function verifyCronBearer(request: Request): boolean {

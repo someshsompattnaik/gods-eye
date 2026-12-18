@@ -5,6 +5,7 @@ import { validateRegistrableEmail } from "@/lib/security/email-guard";
 import {
   changeUserPassword,
   getUserProfile,
+  isConfiguredAdminEmail,
   listUserApiKeySummaries,
   updateUserProfile,
 } from "@/lib/storage/user-store";
@@ -15,6 +16,7 @@ const PatchAccountSchema = z.discriminatedUnion("action", [
     name: z.string().trim().min(2).max(80),
     email: z.string().trim().email().max(160),
     contact: z.string().trim().max(80).optional().nullable(),
+    jobTitle: z.string().trim().max(120).optional().nullable(),
   }),
   z.object({
     action: z.literal("change_password"),
@@ -52,7 +54,11 @@ export async function GET() {
     return NextResponse.json({ error: "Account not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ ok: true, profile, keys });
+  const effectiveProfile = isConfiguredAdminEmail(profile.email)
+    ? { ...profile, role: "admin" }
+    : profile;
+
+  return NextResponse.json({ ok: true, profile: effectiveProfile, keys });
 }
 
 export async function PATCH(request: Request) {
@@ -82,6 +88,7 @@ export async function PATCH(request: Request) {
         name: parsed.data.name,
         email: emailCheck.normalized,
         contact: parsed.data.contact,
+        jobTitle: parsed.data.jobTitle,
       });
       return NextResponse.json({ ok: true, profile: updated });
     }

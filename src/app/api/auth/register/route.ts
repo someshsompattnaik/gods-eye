@@ -8,6 +8,7 @@ const CompleteRegisterSchema = z.object({
   token: z.string().trim().min(10, "Verification token is required"),
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
   contact: z.string().trim().max(80).optional(),
+  jobTitle: z.string().trim().max(120).optional(),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
 });
 
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
       name: parsed.data.name,
       email: tokenCheck.email,
       contact: parsed.data.contact,
+      jobTitle: parsed.data.jobTitle,
       password: parsed.data.password,
     });
     const origin =
@@ -50,6 +52,7 @@ export async function POST(request: Request) {
         userName: user.name,
         userEmail: user.email,
         userContact: parsed.data.contact,
+        jobTitle: user.jobTitle,
         role: user.role,
         appUrl: origin,
       }),

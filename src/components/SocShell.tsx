@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
@@ -19,6 +19,7 @@ import {
   Search,
   Server,
   Settings,
+  Shield,
   ShieldAlert,
   User,
   X,
@@ -71,10 +72,33 @@ export function SocShell({
   const [collapsed, setCollapsed] = useState(false);
   const [feedsExpanded, setFeedsExpanded] = useState(true);
   const [globalQuery, setGlobalQuery] = useState("");
+  const [liveRole, setLiveRole] = useState<string | null>(null);
 
+  const sessionRole = (session?.user as { role?: string } | undefined)?.role;
   const isGuest =
-    (session?.user as { role?: string } | undefined)?.role === "guest" ||
+    sessionRole === "guest" ||
     session?.user?.id === "guest-demo";
+  const isAdmin = !isGuest && (sessionRole === "admin" || liveRole === "admin");
+
+  useEffect(() => {
+    if (!session?.user || isGuest || sessionRole === "admin") return;
+    let active = true;
+    fetch("/api/account", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (active && json?.profile?.role) {
+          setLiveRole(String(json.profile.role));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [session?.user, isGuest, sessionRole]);
+
+  const navItems: NavItem[] = isAdmin
+    ? [...NAV_ITEMS, { href: "/admin", label: "Admin Console", icon: Shield }]
+    : NAV_ITEMS;
 
   const isPathActive = (href: string) =>
     href === "/console" ? pathname.startsWith("/console") : pathname.startsWith(href);
@@ -97,7 +121,7 @@ export function SocShell({
 
   const renderNavList = (isCollapsed: boolean) => (
     <nav className="flex-1 space-y-1 px-2.5 py-4 overflow-y-auto">
-      {NAV_ITEMS.map((item) => {
+      {navItems.map((item) => {
         const Icon = item.icon;
         const active = isPathActive(item.href);
         const childActive = Boolean(item.children?.some((c) => isPathActive(c.href)));

@@ -196,3 +196,12 @@ export async function getAllQuotaUsages() {
   ];
   return Promise.all(providers.map((p) => getQuotaUsage(p)));
 }
+
+export async function resetQuotaUsage(provider: QuotaProvider): Promise<void> {
+  const key = getQuotaKey(provider);
+  const redis = getRedis();
+  if (redis) {
+    await redis.del(key);
+  }
+  memoryStore.delete(key);
+}

@@ -6,6 +6,7 @@ import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, KeyRound, ShieldAlert, UserPlus } from "lucide-react";
 import { AuthSplitShell } from "@/components/AuthSplitShell";
+import { JobRoleCombobox } from "@/components/JobRoleCombobox";
 import { NeonButton, NeonLink } from "@/components/ui/NeonButton";
 import { GodsEye } from "@/components/GodsEye";
 
@@ -39,6 +40,7 @@ function CompleteRegistrationContent() {
 
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -89,7 +91,7 @@ function CompleteRegistrationContent() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, name, contact, password }),
+        body: JSON.stringify({ token, name, contact, jobTitle, password }),
       });
 
       const json = await res.json();
@@ -172,6 +174,18 @@ function CompleteRegistrationContent() {
               minLength={2}
               placeholder="Enter your full name"
               className="w-full rounded border border-sky-400/25 bg-[#020611]/90 px-3.5 py-2.5 font-mono text-sm text-[#E6F1FF] placeholder-[#8FA9CC]/60 focus:border-[#22D3EE] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block font-hud text-xs uppercase tracking-wider text-[#8FA9CC] mb-1.5">
+              Job Role / Profession
+            </label>
+            <JobRoleCombobox
+              value={jobTitle}
+              onChange={setJobTitle}
+              required
+              placeholder="Search worldwide roles (SOC Analyst, IT, Pentester...)"
             />
           </div>
 

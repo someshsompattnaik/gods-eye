@@ -33,6 +33,7 @@ export const users = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     contact: text("contact"),
+    jobTitle: text("job_title"),
     passwordHash: text("password_hash").notNull(),
     role: text("role").notNull().default("analyst"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

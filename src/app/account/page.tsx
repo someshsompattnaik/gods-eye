@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, KeyRound, Lock, Mail, Save, User, XCircle } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
+import { JobRoleCombobox } from "@/components/JobRoleCombobox";
 import { GlassCard, NeonButton } from "@/components/ui";
 
 interface ProfileData {
@@ -11,6 +12,7 @@ interface ProfileData {
   name: string;
   email: string;
   contact: string | null;
+  jobTitle?: string | null;
   role: string;
   createdAt: string;
 }
@@ -28,6 +30,7 @@ export default function AccountPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [contact, setContact] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -49,6 +52,7 @@ export default function AccountPage() {
       setName(json.profile.name || "");
       setEmail(json.profile.email || "");
       setContact(json.profile.contact || "");
+      setJobTitle(json.profile.jobTitle || "");
     }
   }, []);
 
@@ -73,6 +77,7 @@ export default function AccountPage() {
           name,
           email,
           contact: contact || null,
+          jobTitle: jobTitle || null,
         }),
       });
       const json = await res.json();
@@ -201,6 +206,17 @@ export default function AccountPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full rounded border border-sky-400/25 bg-[#020611]/85 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">
+                Job Role / Profession
+              </label>
+              <JobRoleCombobox
+                value={jobTitle}
+                onChange={setJobTitle}
+                placeholder="Search or select your job role..."
               />
             </div>
 

@@ -253,6 +253,7 @@ export async function sendNewUserAdminNotification(options: {
   userName: string;
   userEmail: string;
   userContact?: string | null;
+  jobTitle?: string | null;
   role: string;
   appUrl?: string;
 }): Promise<{ sent: boolean; reason?: string }> {
@@ -288,7 +289,11 @@ export async function sendNewUserAdminNotification(options: {
             <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#e2e8f0;">${escapeHtml(options.userContact || "Not provided")}</td>
           </tr>
           <tr>
-            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#94a3b8;">Role</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#94a3b8;">Job Role</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#e2e8f0;">${escapeHtml(options.jobTitle || "Not specified")}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#94a3b8;">Access Role</td>
             <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#e2e8f0;">${escapeHtml(options.role)}</td>
           </tr>
           <tr>

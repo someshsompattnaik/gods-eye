@@ -39,6 +39,7 @@ export interface UserRecord {
   name: string;
   email: string;
   contact: string | null;
+  jobTitle?: string | null;
   role: string;
   createdAt: string;
 }
@@ -57,6 +58,7 @@ interface LocalDevStore {
     name: string;
     email: string;
     contact: string | null;
+    jobTitle?: string | null;
     passwordHash: string;
     role: string;
     createdAt: string;
@@ -143,16 +145,38 @@ export async function userExistsByEmail(rawEmail: string): Promise<boolean> {
   return false;
 }
 
+export function isConfiguredAdminEmail(rawEmail: string | null | undefined): boolean {
+  const email = rawEmail?.trim().toLowerCase();
+  if (!email) return false;
+  const configured = new Set<string>();
+  const addList = (val: string | undefined) => {
+    if (!val) return;
+    for (const part of val.split(",")) {
+      const cleaned = part.trim().replace(/^["']+|["']+$/g, "").toLowerCase();
+      if (cleaned && cleaned.includes("@") && !cleaned.endsWith("yourdomain.com")) {
+        configured.add(cleaned);
+      }
+    }
+  };
+  addList(process.env.ADMIN_EMAILS);
+  addList(process.env.ADMIN_ALERT_EMAIL);
+  addList(process.env.GMAIL_USER);
+  return configured.has(email);
+}
+
 export async function createUserAccount(input: {
   name: string;
   email: string;
   contact?: string | null;
+  jobTitle?: string | null;
   password: string;
 }): Promise<UserRecord> {
   const email = input.email.trim().toLowerCase();
   const name = input.name.trim();
   const contact = input.contact?.trim() || null;
+  const jobTitle = input.jobTitle?.trim() || null;
   const passwordHash = hashPassword(input.password);
+  const initialRole = isConfiguredAdminEmail(email) ? "admin" : "analyst";
 
   if (isDatabaseConfigured()) {
     const db = getDb();
@@ -172,8 +196,9 @@ export async function createUserAccount(input: {
         name,
         email,
         contact,
+        jobTitle,
         passwordHash,
-        role: "analyst",
+        role: initialRole,
       })
       .returning();
 
@@ -182,6 +207,7 @@ export async function createUserAccount(input: {
       name: created.name,
       email: created.email,
       contact: created.contact,
+      jobTitle: created.jobTitle,
       role: created.role,
       createdAt: created.createdAt.toISOString(),
     };
@@ -201,8 +227,9 @@ export async function createUserAccount(input: {
     name,
     email,
     contact,
+    jobTitle,
     passwordHash,
-    role: "analyst",
+    role: initialRole,
     createdAt: new Date().toISOString(),
   };
   store.users.push(user);
@@ -213,6 +240,7 @@ export async function createUserAccount(input: {
     name: user.name,
     email: user.email,
     contact: user.contact,
+    jobTitle: user.jobTitle,
     role: user.role,
     createdAt: user.createdAt,
   };
@@ -234,12 +262,18 @@ export async function authenticateUser(
       .limit(1);
     if (!row) return null;
     if (!verifyPassword(password, row.passwordHash)) return null;
+    let role = row.role;
+    if (role !== "admin" && isConfiguredAdminEmail(row.email)) {
+      role = "admin";
+      await db.update(users).set({ role: "admin" }).where(eq(users.id, row.id)).catch(() => {});
+    }
     return {
       id: row.id,
       name: row.name,
       email: row.email,
       contact: row.contact,
-      role: row.role,
+      jobTitle: row.jobTitle,
+      role,
       createdAt: row.createdAt.toISOString(),
     };
   }
@@ -250,12 +284,19 @@ export async function authenticateUser(
   const found = store.users.find((u) => u.email === email);
   if (!found) return null;
   if (!verifyPassword(password, found.passwordHash)) return null;
+  let role = found.role;
+  if (role !== "admin" && isConfiguredAdminEmail(found.email)) {
+    role = "admin";
+    found.role = "admin";
+    writeDevStore(store);
+  }
   return {
     id: found.id,
     name: found.name,
     email: found.email,
     contact: found.contact ?? null,
-    role: found.role,
+    jobTitle: found.jobTitle ?? null,
+    role,
     createdAt: found.createdAt,
   };
 }
@@ -274,6 +315,7 @@ export async function getUserProfile(userId: string): Promise<UserRecord | null>
       name: row.name,
       email: row.email,
       contact: row.contact,
+      jobTitle: row.jobTitle,
       role: row.role,
       createdAt: row.createdAt.toISOString(),
     };
@@ -288,6 +330,7 @@ export async function getUserProfile(userId: string): Promise<UserRecord | null>
     name: found.name,
     email: found.email,
     contact: found.contact ?? null,
+    jobTitle: found.jobTitle ?? null,
     role: found.role,
     createdAt: found.createdAt,
   };
@@ -295,11 +338,12 @@ export async function getUserProfile(userId: string): Promise<UserRecord | null>
 
 export async function updateUserProfile(
   userId: string,
-  input: { name: string; email: string; contact?: string | null }
+  input: { name: string; email: string; contact?: string | null; jobTitle?: string | null }
 ): Promise<UserRecord> {
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
   const contact = input.contact?.trim() || null;
+  const jobTitle = input.jobTitle === undefined ? undefined : input.jobTitle?.trim() || null;
 
   if (isDatabaseConfigured()) {
     const db = getDb();
@@ -314,7 +358,12 @@ export async function updateUserProfile(
 
     const [updated] = await db
       .update(users)
-      .set({ name, email, contact })
+      .set({
+        name,
+        email,
+        contact,
+        ...(jobTitle !== undefined ? { jobTitle } : {}),
+      })
       .where(eq(users.id, userId))
       .returning();
 
@@ -324,6 +373,7 @@ export async function updateUserProfile(
       name: updated.name,
       email: updated.email,
       contact: updated.contact,
+      jobTitle: updated.jobTitle,
       role: updated.role,
       createdAt: updated.createdAt.toISOString(),
     };
@@ -343,6 +393,9 @@ export async function updateUserProfile(
   found.name = name;
   found.email = email;
   found.contact = contact;
+  if (jobTitle !== undefined) {
+    found.jobTitle = jobTitle;
+  }
   writeDevStore(store);
 
   return {
@@ -350,6 +403,7 @@ export async function updateUserProfile(
     name: found.name,
     email: found.email,
     contact: found.contact,
+    jobTitle: found.jobTitle ?? null,
     role: found.role,
     createdAt: found.createdAt,
   };
