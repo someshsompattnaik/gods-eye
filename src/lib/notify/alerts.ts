@@ -51,15 +51,104 @@ export async function sendWelcomeEmail(options: {
     </div>
   `;
 
-  const { error } = await resend.emails.send({
-    from,
-    to: [options.to],
-    subject: "Welcome to GOD'S Eye — Account Created",
-    html,
-  });
+  try {
+    const { error } = await resend.emails.send({
+      from,
+      to: [options.to],
+      subject: "Welcome to GOD'S Eye — Account Created",
+      html,
+    });
 
-  if (error) return { sent: false, reason: error.message };
-  return { sent: true };
+    if (error) return { sent: false, reason: error.message };
+    return { sent: true };
+  } catch (err) {
+    return {
+      sent: false,
+      reason: err instanceof Error ? err.message : "Failed to send welcome email",
+    };
+  }
+}
+
+export async function sendNewUserAdminNotification(options: {
+  userName: string;
+  userEmail: string;
+  userContact?: string | null;
+  role: string;
+  appUrl?: string;
+}): Promise<{ sent: boolean; reason?: string }> {
+  const { apiKey, from } = resolveResendConfig();
+  const adminTo =
+    process.env.ADMIN_ALERT_EMAIL?.trim().replace(/^["']+|["']+$/g, "") ||
+    process.env.ALERT_TO_EMAIL?.trim().replace(/^["']+|["']+$/g, "");
+
+  if (!apiKey) {
+    return { sent: false, reason: "RESEND_API_KEY is not configured" };
+  }
+  if (!adminTo) {
+    return {
+      sent: false,
+      reason: "ADMIN_ALERT_EMAIL (or ALERT_TO_EMAIL) is not configured",
+    };
+  }
+
+  const resend = new Resend(apiKey);
+  const createdAt = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
+  const adminUrl = `${options.appUrl || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/console`;
+
+  const html = `
+    <div style="font-family:system-ui,sans-serif;background:#090d16;color:#e5e7eb;padding:28px;border-radius:10px;">
+      <h2 style="margin:0 0 12px;color:#38bdf8;">GOD'S Eye — New User Account Created</h2>
+      <p style="margin:0 0 16px;color:#cbd5e1;line-height:1.6;">
+        A new operator account was just registered on GOD'S Eye.
+      </p>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;background:#111827;border-radius:8px;overflow:hidden;">
+        <tbody>
+          <tr>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#94a3b8;width:130px;">Name</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#f8fafc;font-weight:600;">${escapeHtml(options.userName)}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#94a3b8;">Email</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#38bdf8;font-family:monospace;">${escapeHtml(options.userEmail)}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#94a3b8;">Contact</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#e2e8f0;">${escapeHtml(options.userContact || "Not provided")}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#94a3b8;">Role</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #1f2937;color:#e2e8f0;">${escapeHtml(options.role)}</td>
+          </tr>
+          <tr>
+            <td style="padding:10px 12px;color:#94a3b8;">Created At</td>
+            <td style="padding:10px 12px;color:#e2e8f0;font-family:monospace;">${escapeHtml(createdAt)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="margin-top:18px;">
+        <a href="${escapeHtml(adminUrl)}" style="display:inline-block;background:#38bdf8;color:#020617;font-weight:700;padding:10px 18px;border-radius:8px;text-decoration:none;">
+          Open GOD'S Eye Console
+        </a>
+      </div>
+    </div>
+  `;
+
+  try {
+    const { error } = await resend.emails.send({
+      from,
+      to: adminTo.split(",").map((e) => e.trim()).filter(Boolean),
+      subject: `[GOD'S Eye] New User Registered: ${options.userName} (${options.userEmail})`,
+      html,
+    });
+
+    if (error) return { sent: false, reason: error.message };
+    return { sent: true };
+  } catch (err) {
+    return {
+      sent: false,
+      reason: err instanceof Error ? err.message : "Failed to send admin signup alert",
+    };
+  }
 }
 
 export async function sendPasswordResetEmail(options: {

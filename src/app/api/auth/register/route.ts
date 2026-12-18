@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createUserAccount } from "@/lib/storage/user-store";
-import { sendWelcomeEmail } from "@/lib/notify/alerts";
+import { sendNewUserAdminNotification, sendWelcomeEmail } from "@/lib/notify/alerts";
 import { validateRegistrableEmail } from "@/lib/security/email-guard";
 
 const RegisterSchema = z.object({
@@ -35,18 +35,29 @@ export async function POST(request: Request) {
       email: emailCheck.normalized,
     });
     const origin = new URL(request.url).origin;
-    const emailRes = await sendWelcomeEmail({
-      to: user.email,
-      name: user.name,
-      appUrl: origin,
-    });
+    const [welcomeRes, adminRes] = await Promise.all([
+      sendWelcomeEmail({
+        to: user.email,
+        name: user.name,
+        appUrl: origin,
+      }),
+      sendNewUserAdminNotification({
+        userName: user.name,
+        userEmail: user.email,
+        userContact: parsed.data.contact,
+        role: user.role,
+        appUrl: origin,
+      }),
+    ]);
 
     return NextResponse.json(
       {
         ok: true,
         user,
-        welcomeEmailSent: emailRes.sent,
-        welcomeEmailReason: emailRes.reason,
+        welcomeEmailSent: welcomeRes.sent,
+        welcomeEmailReason: welcomeRes.reason,
+        adminAlertSent: adminRes.sent,
+        adminAlertReason: adminRes.reason,
       },
       { status: 201 }
     );
