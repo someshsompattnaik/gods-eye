@@ -10,6 +10,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { IocDetailDrawer, type DrawerIocItem } from "@/components/IocDetailDrawer";
 import { GlassCard, GodsEye, HudTable, NeonButton, NeonLink } from "@/components/ui";
 import { defangIndicator, formatRelativeDate, resolveHashPresentation } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 
 interface IocRow extends DrawerIocItem {
   id: string;
@@ -49,8 +50,8 @@ function ThreatIntelContent() {
   const [newFamily, setNewFamily] = useState("");
   const [adding, setAdding] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams({
         q,
@@ -66,7 +67,7 @@ function ThreatIntelContent() {
         if (json.sectionCounts) setSectionCounts(json.sectionCounts);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [q, type, source, page]);
 
@@ -77,6 +78,8 @@ function ThreatIntelContent() {
     return () => clearTimeout(id);
   }, [load]);
 
+  useAutoRefresh(() => load(true), 60_000);
+
   async function syncFeedsNow() {
     setSyncing(true);
     setSyncMessage(null);
@@ -86,10 +89,13 @@ function ThreatIntelContent() {
       if (!res.ok) {
         setSyncMessage(`Sync failed: ${json.error || res.statusText}`);
       } else {
+        const abuseNotice = json.result?.skippedAbuseCh
+          ? " (Add your abuse.ch Auth-Key in Settings to also sync ThreatFox, URLhaus & MalwareBazaar.)"
+          : "";
         setSyncMessage(
-          `Synced ${json.result.upserted.toLocaleString()} IOCs across ThreatFox, URLhaus, MalwareBazaar, Feodo, Spamhaus DROP, Blocklist.de, CINSscore, OpenPhish & Phishing Army.`
+          `Synced ${json.result.upserted.toLocaleString()} IOCs.${abuseNotice}`
         );
-        await load();
+        await load(true);
       }
     } finally {
       setSyncing(false);

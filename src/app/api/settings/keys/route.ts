@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireApiSession, requireNonGuestSession } from "@/lib/security/auth-helpers";
+import {
+  requireAdminSession,
+  requireApiSession,
+  requireNonGuestSession,
+} from "@/lib/security/auth-helpers";
 import {
   API_PROVIDERS,
   deleteUserApiKey,
@@ -14,6 +18,8 @@ const SaveKeySchema = z.object({
   apiKey: z.string().trim().min(6, "API key is too short").max(512),
 });
 
+const USER_SETTINGS_PROVIDERS = API_PROVIDERS.filter((p) => p !== "resend");
+
 export async function GET() {
   const session = await requireApiSession();
   if (!session.ok) return session.response;
@@ -22,7 +28,7 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       isGuest: true,
-      keys: API_PROVIDERS.map((provider) => ({
+      keys: USER_SETTINGS_PROVIDERS.map((provider) => ({
         provider,
         configured: false,
         source: "none" as const,
@@ -32,7 +38,9 @@ export async function GET() {
     });
   }
 
-  const keys = await listUserApiKeySummaries(session.userId);
+  const keys = (
+    await listUserApiKeySummaries(session.userId, { includeEnvFallback: false })
+  ).filter((k) => k.provider !== "resend");
   return NextResponse.json({ ok: true, keys });
 }
 
@@ -48,6 +56,16 @@ export async function POST(request: Request) {
         { error: parsed.error.issues[0]?.message || "Invalid key payload" },
         { status: 400 }
       );
+    }
+
+    if (parsed.data.provider === "resend") {
+      const adminSession = await requireAdminSession();
+      if (!adminSession.ok) {
+        return NextResponse.json(
+          { error: "Resend email configuration is restricted to admins." },
+          { status: 403 }
+        );
+      }
     }
 
     const summary = await saveUserApiKey(
@@ -72,6 +90,16 @@ export async function DELETE(request: Request) {
   const provider = url.searchParams.get("provider") as ApiProvider | null;
   if (!provider || !API_PROVIDERS.includes(provider)) {
     return NextResponse.json({ error: "Invalid provider" }, { status: 400 });
+  }
+
+  if (provider === "resend") {
+    const adminSession = await requireAdminSession();
+    if (!adminSession.ok) {
+      return NextResponse.json(
+        { error: "Resend email configuration is restricted to admins." },
+        { status: 403 }
+      );
+    }
   }
 
   await deleteUserApiKey(session.userId, provider);

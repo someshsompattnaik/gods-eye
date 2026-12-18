@@ -7,6 +7,7 @@ import { Download, ExternalLink, FileText, Filter, RefreshCw, Search } from "luc
 import { SocShell } from "@/components/SocShell";
 import { KevBadge, PriorityPill, SeverityBadge } from "@/components/Badges";
 import { Drawer, GlassCard, GodsEye, HudTable, NeonButton, NeonLink } from "@/components/ui";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 
 interface AdvisoryPayload {
   cveId: string;
@@ -108,8 +109,8 @@ function CvesContent() {
     }
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams({
         q,
@@ -124,7 +125,7 @@ function CvesContent() {
         const json = await res.json();
         setItems(json.items ?? []);
         setTotal(json.total ?? 0);
-        if (initialQ && json.items?.length === 1) {
+        if (!silent && initialQ && json.items?.length === 1) {
           const hit = json.items[0] as CveRow;
           setSelected(hit);
           setTriageStatus(hit.triageStatus);
@@ -133,7 +134,7 @@ function CvesContent() {
         }
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [q, severity, kevOnly, minEpss, sort, page, initialQ, loadAdvisory]);
 
@@ -143,6 +144,8 @@ function CvesContent() {
     }, 0);
     return () => clearTimeout(id);
   }, [load]);
+
+  useAutoRefresh(() => load(true), 60_000);
 
   function openDrawer(row: CveRow) {
     setSelected(row);

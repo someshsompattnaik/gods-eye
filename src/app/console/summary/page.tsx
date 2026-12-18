@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 import { ArrowLeft, Printer } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -59,20 +60,26 @@ export default function WeeklySummaryPage() {
   const [data, setData] = useState<SummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/dashboard?range=7d", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (active && json) setData(json);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const loadSummary = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await fetch("/api/dashboard?range=7d", { cache: "no-store" });
+      if (res.ok) {
+        setData(await res.json());
+      }
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      void loadSummary();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadSummary]);
+
+  useAutoRefresh(() => loadSummary(true), 60_000);
 
   const analytics = data?.analytics;
 

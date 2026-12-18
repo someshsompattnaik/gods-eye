@@ -186,6 +186,117 @@ export async function runCveSync(options?: {
       upserted += chunk.length;
     }
 
+    // Reconcile CISA KEV status across existing DB CVEs and insert recent missing KEV entries (last 60d)
+    const kevEntries = Array.from(kevMap.values());
+    const kevIds = kevEntries.map((k) => k.cveID);
+    const existingKevRowsMap = new Map<
+      string,
+      {
+        cvssV4Score: number | null;
+        cvssV3Score: number | null;
+        epssScore: number | null;
+        isKev: boolean;
+        kevDateAdded: string | null;
+        kevDueDate: string | null;
+      }
+    >();
+    for (let i = 0; i < kevIds.length; i += 500) {
+      const batchIds = kevIds.slice(i, i + 500);
+      const foundRows = await db
+        .select({
+          cveId: cves.cveId,
+          cvssV4Score: cves.cvssV4Score,
+          cvssV3Score: cves.cvssV3Score,
+          epssScore: cves.epssScore,
+          isKev: cves.isKev,
+          kevDateAdded: cves.kevDateAdded,
+          kevDueDate: cves.kevDueDate,
+        })
+        .from(cves)
+        .where(inArray(cves.cveId, batchIds));
+      for (const r of foundRows) {
+        existingKevRowsMap.set(r.cveId, r);
+      }
+    }
+
+    const cutoff60dStr = new Date(Date.now() - 60 * 86_400 * 1000).toISOString().slice(0, 10);
+    const missingRecentKevs: Array<typeof cves.$inferInsert> = [];
+
+    for (const kev of kevEntries) {
+      const existing = existingKevRowsMap.get(kev.cveID);
+      const kevRansomware = kev.knownRansomwareCampaignUse === "Known";
+      if (existing) {
+        if (
+          !existing.isKev ||
+          existing.kevDateAdded !== (kev.dateAdded || null) ||
+          existing.kevDueDate !== (kev.dueDate || null)
+        ) {
+          const priorityScore = computeCvePriorityScore({
+            cvssScore: existing.cvssV4Score ?? existing.cvssV3Score,
+            isKev: true,
+            kevRansomware,
+            epssScore: existing.epssScore,
+          });
+          await db
+            .update(cves)
+            .set({
+              isKev: true,
+              kevDateAdded: kev.dateAdded || null,
+              kevDueDate: kev.dueDate || null,
+              kevRansomware,
+              kevNotes: kev.notes || null,
+              priorityScore,
+              updatedAt: syncTime,
+            })
+            .where(eq(cves.cveId, kev.cveID));
+          upsertedIds.push(kev.cveID);
+          upserted += 1;
+        }
+      } else if (kev.dateAdded && kev.dateAdded >= cutoff60dStr) {
+        const pubDate = new Date(`${kev.dateAdded}T00:00:00Z`);
+        const validPub = Number.isNaN(pubDate.getTime()) ? syncTime : pubDate;
+        const priorityScore = computeCvePriorityScore({
+          cvssScore: 8.5,
+          isKev: true,
+          kevRansomware,
+          epssScore: null,
+        });
+        missingRecentKevs.push({
+          cveId: kev.cveID,
+          publishedAt: validPub,
+          lastModifiedAt: validPub,
+          severity: kevRansomware ? "CRITICAL" : "HIGH",
+          cvssV3Score: null,
+          cvssV4Score: null,
+          cvssVector: null,
+          description: kev.shortDescription || kev.vulnerabilityName || kev.cveID,
+          cwes: [],
+          cpes: [],
+          vendors: kev.vendorProject ? [kev.vendorProject] : [],
+          products: kev.product ? [kev.product] : [],
+          references: [],
+          isKev: true,
+          kevDateAdded: kev.dateAdded || null,
+          kevDueDate: kev.dueDate || null,
+          kevRansomware,
+          kevNotes: kev.notes || null,
+          epssScore: null,
+          epssPercentile: null,
+          priorityScore,
+          updatedAt: syncTime,
+        });
+      }
+    }
+
+    for (let i = 0; i < missingRecentKevs.length; i += 100) {
+      const chunk = missingRecentKevs.slice(i, i + 100);
+      await db.insert(cves).values(chunk).onConflictDoNothing();
+      for (const c of chunk) {
+        upsertedIds.push(c.cveId);
+      }
+      upserted += chunk.length;
+    }
+
     // Evaluate active watchlists on newly synced CVEs
     const activeRules = await db
       .select()

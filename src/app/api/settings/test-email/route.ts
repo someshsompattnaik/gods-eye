@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireNonGuestSession } from "@/lib/security/auth-helpers";
+import { requireAdminSession } from "@/lib/security/auth-helpers";
 import { sendCveDigestEmail } from "@/lib/notify/alerts";
 import { resolveUserProviderKey } from "@/lib/storage/user-store";
 
 export async function POST() {
-  const session = await requireNonGuestSession();
+  const session = await requireAdminSession();
   if (!session.ok) return session.response;
 
   const resendKey = await resolveUserProviderKey(session.userId, "resend");

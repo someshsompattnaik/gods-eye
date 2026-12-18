@@ -6,6 +6,7 @@ import { Bell, Plus, Trash2 } from "lucide-react";
 import { SocShell } from "@/components/SocShell";
 import { GlassCard, GodsEye, NeonButton } from "@/components/ui";
 import { KevBadge, PriorityPill, SeverityBadge } from "@/components/Badges";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 
 interface WatchlistRule {
   id: string;
@@ -55,6 +56,8 @@ export default function WatchlistsPage() {
     }, 0);
     return () => clearTimeout(id);
   }, [load]);
+
+  useAutoRefresh(load, 60_000);
 
   async function createRule(e: React.FormEvent) {
     e.preventDefault();

@@ -48,7 +48,7 @@ export async function GET() {
 
   const [profile, keys] = await Promise.all([
     getUserProfile(session.userId),
-    listUserApiKeySummaries(session.userId),
+    listUserApiKeySummaries(session.userId, { includeEnvFallback: false }),
   ]);
 
   if (!profile) {
@@ -59,7 +59,11 @@ export async function GET() {
     ? { ...profile, role: "admin" }
     : profile;
 
-  return NextResponse.json({ ok: true, profile: effectiveProfile, keys });
+  return NextResponse.json({
+    ok: true,
+    profile: effectiveProfile,
+    keys: keys.filter((k) => k.provider !== "resend"),
+  });
 }
 
 export async function PATCH(request: Request) {

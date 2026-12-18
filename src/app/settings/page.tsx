@@ -6,7 +6,6 @@ import {
   Database,
   KeyRound,
   Lock,
-  Mail,
   RefreshCw,
   Save,
   Trash2,
@@ -15,6 +14,7 @@ import {
 import { SocShell } from "@/components/SocShell";
 import { GlassCard, NeonButton } from "@/components/ui";
 import { formatRelativeDate } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 
 type ProviderId =
   | "nvd"
@@ -24,8 +24,7 @@ type ProviderId =
   | "greynoise"
   | "shodan"
   | "otx"
-  | "ipinfo"
-  | "resend";
+  | "ipinfo";
 
 interface KeySummary {
   provider: ProviderId;
@@ -119,13 +118,6 @@ const PROVIDER_META: Array<{
     portalUrl: "https://ipinfo.io/account/token",
     placeholder: "Optional IPinfo token",
   },
-  {
-    id: "resend",
-    name: "Resend Email",
-    tier: "Optional · Daily CVE Digest",
-    portalUrl: "https://resend.com/api-keys",
-    placeholder: "Optional re_... Resend API key",
-  },
 ];
 
 export default function SettingsPage() {
@@ -134,7 +126,6 @@ export default function SettingsPage() {
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [savingProvider, setSavingProvider] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [busyEmail, setBusyEmail] = useState(false);
 
   const load = useCallback(async () => {
     const [dashRes, keysRes] = await Promise.all([
@@ -154,6 +145,8 @@ export default function SettingsPage() {
     }, 0);
     return () => clearTimeout(id);
   }, [load]);
+
+  useAutoRefresh(load, 60_000);
 
   async function saveKey(provider: ProviderId) {
     const apiKey = inputs[provider]?.trim();
@@ -192,22 +185,6 @@ export default function SettingsPage() {
       }
     } finally {
       setSavingProvider(null);
-    }
-  }
-
-  async function sendTestEmail() {
-    setBusyEmail(true);
-    setStatusMsg(null);
-    try {
-      const res = await fetch("/api/settings/test-email", { method: "POST" });
-      const json = await res.json();
-      setStatusMsg(
-        res.ok
-          ? "Test alert email dispatched via Resend!"
-          : `Resend check: ${json.error || "Failed to send"}`
-      );
-    } finally {
-      setBusyEmail(false);
     }
   }
 
@@ -352,7 +329,7 @@ export default function SettingsPage() {
           </div>
         </GlassCard>
 
-        {/* Right Column: Quotas, Email Test, Sync Logs */}
+        {/* Right Column: Quotas, Sync Logs */}
         <div className="space-y-6">
           <GlassCard className="p-5 space-y-4">
             <h2 className="font-display text-xs uppercase tracking-[0.14em] text-white">
@@ -383,15 +360,6 @@ export default function SettingsPage() {
             </div>
 
             <div className="pt-2 flex flex-wrap gap-2">
-              <NeonButton
-                type="button"
-                disabled={busyEmail}
-                onClick={sendTestEmail}
-                className="!px-3.5 !py-2 !text-xs"
-              >
-                <Mail className="h-3.5 w-3.5" />
-                Test Resend Email
-              </NeonButton>
               <NeonButton
                 type="button"
                 variant="outline"

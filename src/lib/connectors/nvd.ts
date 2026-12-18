@@ -204,6 +204,16 @@ export async function fetchNvdModifiedCvesPaged(options: {
     });
 
     if (!res.ok) {
+      // NVD v2.0 returns HTTP 404 when a queried modification window has 0 vulnerabilities
+      if (res.status === 404) {
+        return {
+          items: collected,
+          totalResults: collected.length,
+          pagesFetched: page,
+          nextStartIndex: startIndex,
+          truncated: false,
+        };
+      }
       const body = await res.text().catch(() => "");
       throw new Error(`NVD API error ${res.status}: ${body.slice(0, 200)}`);
     }

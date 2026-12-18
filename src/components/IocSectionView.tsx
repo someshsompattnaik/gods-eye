@@ -9,6 +9,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { IocDetailDrawer, type DrawerIocItem } from "@/components/IocDetailDrawer";
 import { GlassCard, GodsEye, HudTable, NeonButton, NeonLink } from "@/components/ui";
 import { defangIndicator, formatRelativeDate, resolveHashPresentation } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 
 export type IocSectionKind = "domain" | "hostname" | "hashes";
 
@@ -74,8 +75,8 @@ function IocSectionInner({ section }: { section: IocSectionKind }) {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookupResult, setLookupResult] = useState<Record<string, unknown> | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams({
         q,
@@ -90,7 +91,7 @@ function IocSectionInner({ section }: { section: IocSectionKind }) {
         setTotal(json.total ?? 0);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [q, meta.apiType, source, page]);
 
@@ -100,6 +101,8 @@ function IocSectionInner({ section }: { section: IocSectionKind }) {
     }, 0);
     return () => clearTimeout(id);
   }, [load]);
+
+  useAutoRefresh(() => load(true), 60_000);
 
   async function syncNow() {
     setSyncing(true);

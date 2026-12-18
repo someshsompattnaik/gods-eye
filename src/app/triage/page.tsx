@@ -19,6 +19,7 @@ import { SocShell } from "@/components/SocShell";
 import { KevBadge, SeverityBadge, VerdictBadge } from "@/components/Badges";
 import { GlassCard, GodsEye, HudTable, NeonButton, RiskGauge } from "@/components/ui";
 import { formatRelativeDate } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 
 const PORT_SERVICES: Record<number, string> = {
   21: "FTP",
@@ -303,6 +304,8 @@ function TriageContent() {
     }, 0);
     return () => clearTimeout(id);
   }, [initialIp, loadHistory, runSingleLookup]);
+
+  useAutoRefresh(loadHistory, 60_000);
 
   async function onSubmitSingle(e: React.FormEvent) {
     e.preventDefault();

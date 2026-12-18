@@ -122,6 +122,7 @@ export async function PATCH(request: Request) {
   await db
     .insert(auditLogs)
     .values({
+      userId: session.userId,
       actor: session.actor,
       action: "cve_triage_update",
       target: updated.cveId,

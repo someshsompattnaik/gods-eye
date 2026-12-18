@@ -28,7 +28,9 @@ export async function GET(request: Request) {
     getAllQuotaUsages(),
     session.isGuest
       ? Promise.resolve([])
-      : listUserApiKeySummaries(session.userId),
+      : listUserApiKeySummaries(session.userId, {
+          includeEnvFallback: session.role === "admin",
+        }),
   ]);
 
   const keyMap = Object.fromEntries(keySummaries.map((k) => [k.provider, k.configured]));
@@ -44,7 +46,6 @@ export async function GET(request: Request) {
     shodanKey: Boolean(keyMap.shodan),
     otxKey: Boolean(keyMap.otx),
     ipinfoToken: Boolean(keyMap.ipinfo),
-    resendEmail: Boolean(keyMap.resend),
   };
 
   if (!services.database) {

@@ -24,6 +24,7 @@ import { SocShell } from "@/components/SocShell";
 import { CountUpStat } from "@/components/motion/CountUpStat";
 import { GlassCard, GodsEye, HudTable, NeonButton } from "@/components/ui";
 import { formatRelativeDate } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 
 type AdminTab = "users" | "system" | "audit" | "iocs";
 
@@ -139,8 +140,8 @@ export default function AdminPage() {
   const [iocStatus, setIocStatus] = useState<"all" | "active" | "inactive">("all");
   const [iocSource, setIocSource] = useState("all");
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setErrorMsg(null);
     try {
       const [ovRes, usrRes] = await Promise.all([
@@ -167,7 +168,7 @@ export default function AdminPage() {
         }
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -220,6 +221,13 @@ export default function AdminPage() {
       return () => clearTimeout(id);
     }
   }, [denied, tab, loadIocs]);
+
+  useAutoRefresh(async () => {
+    if (denied) return;
+    await loadAll(true);
+    if (tab === "audit") await loadAudit();
+    if (tab === "iocs") await loadIocs();
+  }, 60_000, !denied);
 
   const filteredUsers = useMemo(() => {
     const needle = userSearch.trim().toLowerCase();
@@ -423,7 +431,7 @@ export default function AdminPage() {
       title="Admin Command Center"
       subtitle="Manage operator accounts, role access, sync pipelines, API quotas, audit trails, and IOC moderation"
       actions={
-        <NeonButton type="button" variant="outline" onClick={loadAll} disabled={loading}>
+        <NeonButton type="button" variant="outline" onClick={() => void loadAll()} disabled={loading}>
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh Telemetry
         </NeonButton>

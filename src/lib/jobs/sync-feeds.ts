@@ -20,6 +20,7 @@ export interface SyncFeedsResult {
   runId: string;
   countsBySource: Record<string, number>;
   upserted: number;
+  skippedAbuseCh: boolean;
   errors: string[];
 }
 
@@ -200,6 +201,7 @@ export async function runThreatFeedSync(options?: { userId?: string }): Promise<
     runId: runRow.id,
     countsBySource,
     upserted,
+    skippedAbuseCh: !abuseChKey,
     errors,
   };
 }

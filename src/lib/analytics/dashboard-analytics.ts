@@ -82,6 +82,8 @@ export async function buildDashboardAnalytics(options: {
   const compareLabel = options.range === "24h" ? "vs yesterday" : "vs prev period";
 
   const [
+    cvePeriodAggRows,
+    iocPeriodAggRows,
     cveRows,
     allKevRows,
     recentIocRows,
@@ -92,7 +94,27 @@ export async function buildDashboardAnalytics(options: {
     cvesNewTodayRows,
     iocsNewTodayRows,
   ] = await Promise.all([
-    // Fetch only lightweight CVE columns inside current + previous window (no description text)
+    // Exact SQL period comparison counts for CVEs (not capped by chart row limits)
+    db
+      .select({
+        curTotal: sql<number>`count(*) filter (where ${cves.publishedAt} >= ${rangeStart})::int`,
+        prevTotal: sql<number>`count(*) filter (where ${cves.publishedAt} >= ${prevStart} and ${cves.publishedAt} < ${rangeStart})::int`,
+        curCritical: sql<number>`count(*) filter (where ${cves.publishedAt} >= ${rangeStart} and upper(${cves.severity}) = 'CRITICAL')::int`,
+        prevCritical: sql<number>`count(*) filter (where ${cves.publishedAt} >= ${prevStart} and ${cves.publishedAt} < ${rangeStart} and upper(${cves.severity}) = 'CRITICAL')::int`,
+        curKev: sql<number>`count(*) filter (where ${cves.publishedAt} >= ${rangeStart} and ${cves.isKev} = true)::int`,
+        prevKev: sql<number>`count(*) filter (where ${cves.publishedAt} >= ${prevStart} and ${cves.publishedAt} < ${rangeStart} and ${cves.isKev} = true)::int`,
+      })
+      .from(cves)
+      .where(gte(cves.publishedAt, prevStart)),
+    // Exact SQL period comparison counts for active IOCs
+    db
+      .select({
+        curTotal: sql<number>`count(*) filter (where ${iocs.firstSeen} >= ${rangeStart})::int`,
+        prevTotal: sql<number>`count(*) filter (where ${iocs.firstSeen} >= ${prevStart} and ${iocs.firstSeen} < ${rangeStart})::int`,
+      })
+      .from(iocs)
+      .where(and(eq(iocs.isActive, true), gte(iocs.firstSeen, prevStart))),
+    // Fetch lightweight CVE columns inside active window (25k cap covers full 90d charts)
     db
       .select({
         cveId: cves.cveId,
@@ -108,9 +130,9 @@ export async function buildDashboardAnalytics(options: {
         cwes: cves.cwes,
       })
       .from(cves)
-      .where(gte(cves.publishedAt, prevStart))
+      .where(gte(cves.publishedAt, rangeStart))
       .orderBy(desc(cves.publishedAt))
-      .limit(2500),
+      .limit(25_000),
     db
       .select({
         cveId: cves.cveId,
@@ -122,8 +144,8 @@ export async function buildDashboardAnalytics(options: {
       })
       .from(cves)
       .where(eq(cves.isKev, true))
-      .limit(2000),
-    // Fetch active IOCs inside current + previous window WITHOUT bulky JSONB metadata
+      .limit(5000),
+    // Fetch active IOCs inside active window WITHOUT bulky JSONB metadata (50k cap covers full 90d charts)
     db
       .select({
         iocType: iocs.iocType,
@@ -138,9 +160,9 @@ export async function buildDashboardAnalytics(options: {
         firstSeen: iocs.firstSeen,
       })
       .from(iocs)
-      .where(and(eq(iocs.isActive, true), gte(iocs.firstSeen, prevStart)))
+      .where(and(eq(iocs.isActive, true), gte(iocs.firstSeen, rangeStart)))
       .orderBy(desc(iocs.firstSeen))
-      .limit(8000),
+      .limit(50_000),
     // SQL GROUP BY for feed freshness across ALL active IOCs (~9 tiny rows)
     db
       .select({
@@ -206,10 +228,19 @@ export async function buildDashboardAnalytics(options: {
   ]);
 
   // --- CVE Analytics ---
-  const cvesInRange = cveRows.filter((c) => c.publishedAt >= rangeStart);
-  const cvesPrevRange = cveRows.filter(
-    (c) => c.publishedAt >= prevStart && c.publishedAt < rangeStart
-  );
+  const cvesInRange = cveRows;
+  const cvePeriodAgg = cvePeriodAggRows[0] ?? {
+    curTotal: cvesInRange.length,
+    prevTotal: 0,
+    curCritical: 0,
+    prevCritical: 0,
+    curKev: 0,
+    prevKev: 0,
+  };
+  const iocPeriodAgg = iocPeriodAggRows[0] ?? {
+    curTotal: recentIocRows.length,
+    prevTotal: 0,
+  };
 
   const dayBuckets = buildDayBuckets(rangeStart, now);
   const cveDailyMap = new Map<string, { critical: number; high: number; medium: number; total: number }>();
@@ -328,10 +359,7 @@ export async function buildDashboardAnalytics(options: {
   }
 
   // --- Threat Feed Analytics ---
-  const iocsInRange = recentIocRows.filter((i) => i.firstSeen >= rangeStart);
-  const iocsPrevRange = recentIocRows.filter(
-    (i) => i.firstSeen >= prevStart && i.firstSeen < rangeStart
-  );
+  const iocsInRange = recentIocRows;
 
   const iocMixCounts: Record<string, number> = {
     IPv4: 0,
@@ -545,13 +573,6 @@ export async function buildDashboardAnalytics(options: {
     Object.values(iocDailySourceMap.get(d) ?? {}).reduce((a, b) => a + b, 0)
   );
 
-  const criticalInRange = severityCounts.CRITICAL;
-  const criticalPrevRange = cvesPrevRange.filter(
-    (c) => c.severity.toUpperCase() === "CRITICAL"
-  ).length;
-  const kevInRange = cvesInRange.filter((c) => c.isKev).length;
-  const kevPrevRange = cvesPrevRange.filter((c) => c.isKev).length;
-
   const topMapEntries = (m: Map<string, number>, limit = 8) =>
     Array.from(m.entries())
       .sort((a, b) => b[1] - a[1])
@@ -569,13 +590,13 @@ export async function buildDashboardAnalytics(options: {
       kevDue14d: due14dItems.length,
     },
     kpiTrends: {
-      totalCvesDelta: cvesInRange.length - cvesPrevRange.length,
-      criticalCvesDelta: criticalInRange - criticalPrevRange,
-      kevDelta: kevInRange - kevPrevRange,
+      totalCvesDelta: cvePeriodAgg.curTotal - cvePeriodAgg.prevTotal,
+      criticalCvesDelta: cvePeriodAgg.curCritical - cvePeriodAgg.prevCritical,
+      kevDelta: cvePeriodAgg.curKev - cvePeriodAgg.prevKev,
       newKev7d,
       newKev7dDelta: newKev7d - prevKev7d,
       kevDue14d: due14dItems.length,
-      iocsDelta: iocsInRange.length - iocsPrevRange.length,
+      iocsDelta: iocPeriodAgg.curTotal - iocPeriodAgg.prevTotal,
       cveSpark,
       criticalSpark,
       iocSpark,

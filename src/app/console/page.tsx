@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, MotionConfig } from "motion/react";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 import {
   Activity,
   AlertTriangle,
@@ -265,8 +266,8 @@ export default function ConsoleDashboardPage() {
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
-  const load = useCallback(async (targetRange: DashboardRange) => {
-    setLoading(true);
+  const load = useCallback(async (targetRange: DashboardRange, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch(`/api/dashboard?range=${targetRange}`, { cache: "no-store" });
       if (res.ok) {
@@ -274,7 +275,7 @@ export default function ConsoleDashboardPage() {
         setNowMs(Date.now());
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -285,6 +286,8 @@ export default function ConsoleDashboardPage() {
     return () => clearTimeout(id);
   }, [load, range]);
 
+  useAutoRefresh(() => load(range, true), 60_000);
+
   async function triggerSync(endpoint: string, label: string) {
     setSyncing(true);
     setSyncMessage(null);
@@ -294,8 +297,13 @@ export default function ConsoleDashboardPage() {
       if (!res.ok) {
         setSyncMessage(`${label} failed: ${json.error || res.statusText}`);
       } else {
-        setSyncMessage(`${label} complete (${json.result?.upserted ?? 0} records upserted).`);
-        await load(range);
+        const abuseNotice = json.result?.skippedAbuseCh
+          ? " Add your own abuse.ch Auth-Key in Settings to also sync ThreatFox, URLhaus & MalwareBazaar."
+          : "";
+        setSyncMessage(
+          `${label} complete (${json.result?.upserted ?? 0} records upserted).${abuseNotice}`
+        );
+        await load(range, true);
       }
     } catch (e) {
       setSyncMessage(`${label} failed: ${e instanceof Error ? e.message : "Network error"}`);

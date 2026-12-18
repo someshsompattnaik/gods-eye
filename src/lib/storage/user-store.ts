@@ -633,7 +633,8 @@ export async function deleteUserApiKey(
 }
 
 export async function listUserApiKeySummaries(
-  userId: string
+  userId: string,
+  options?: { includeEnvFallback?: boolean }
 ): Promise<ProviderKeySummary[]> {
   const userRows = new Map<string, { keyHint: string; updatedAt: string }>();
 
@@ -677,15 +678,17 @@ export async function listUserApiKeySummaries(
         updatedAt: userHit.updatedAt,
       };
     }
-    const envVal = getEnvKeyForProvider(provider);
-    if (envVal) {
-      return {
-        provider,
-        configured: true,
-        source: "env",
-        hint: maskApiKey(envVal),
-        updatedAt: null,
-      };
+    if (options?.includeEnvFallback) {
+      const envVal = getEnvKeyForProvider(provider);
+      if (envVal) {
+        return {
+          provider,
+          configured: true,
+          source: "env",
+          hint: maskApiKey(envVal),
+          updatedAt: null,
+        };
+      }
     }
     return {
       provider,

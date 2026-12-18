@@ -6,6 +6,7 @@ import { CheckCircle2, KeyRound, Lock, Mail, Save, User, XCircle } from "lucide-
 import { SocShell } from "@/components/SocShell";
 import { JobRoleCombobox } from "@/components/JobRoleCombobox";
 import { GlassCard, NeonButton } from "@/components/ui";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 
 interface ProfileData {
   id: string;
@@ -43,16 +44,18 @@ export default function AccountPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const res = await fetch("/api/account", { cache: "no-store" });
     if (res.ok) {
       const json = await res.json();
       setProfile(json.profile);
       setKeys(json.keys ?? []);
-      setName(json.profile.name || "");
-      setEmail(json.profile.email || "");
-      setContact(json.profile.contact || "");
-      setJobTitle(json.profile.jobTitle || "");
+      if (!silent) {
+        setName(json.profile.name || "");
+        setEmail(json.profile.email || "");
+        setContact(json.profile.contact || "");
+        setJobTitle(json.profile.jobTitle || "");
+      }
     }
   }, []);
 
@@ -62,6 +65,8 @@ export default function AccountPage() {
     }, 0);
     return () => clearTimeout(id);
   }, [load]);
+
+  useAutoRefresh(() => load(true), 60_000);
 
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();

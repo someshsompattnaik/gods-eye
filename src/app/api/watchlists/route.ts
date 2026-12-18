@@ -100,10 +100,26 @@ export async function PATCH(request: Request) {
 
   const db = getDb();
   if (parsed.data.alertId && parsed.data.alertStatus) {
+    const [ownedAlert] = await db
+      .select({ id: cveAlerts.id })
+      .from(cveAlerts)
+      .innerJoin(watchlists, eq(cveAlerts.watchlistId, watchlists.id))
+      .where(
+        and(
+          eq(cveAlerts.id, parsed.data.alertId),
+          eq(watchlists.userId, session.userId)
+        )
+      )
+      .limit(1);
+
+    if (!ownedAlert) {
+      return NextResponse.json({ error: "Alert not found" }, { status: 404 });
+    }
+
     await db
       .update(cveAlerts)
       .set({ status: parsed.data.alertStatus })
-      .where(eq(cveAlerts.id, parsed.data.alertId));
+      .where(eq(cveAlerts.id, ownedAlert.id));
     return NextResponse.json({ ok: true });
   }
 
@@ -113,6 +129,9 @@ export async function PATCH(request: Request) {
       .set({ enabled: parsed.data.enabled })
       .where(and(eq(watchlists.id, parsed.data.id), eq(watchlists.userId, session.userId)))
       .returning();
+    if (!updated) {
+      return NextResponse.json({ error: "Watchlist rule not found" }, { status: 404 });
+    }
     return NextResponse.json({ ok: true, rule: updated });
   }
 
