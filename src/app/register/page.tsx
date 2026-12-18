@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Mail, RefreshCw, Send } from "lucide-react";
+import { ArrowLeft, CheckCircle2, KeyRound, Mail, RefreshCw, Send } from "lucide-react";
 import { GodsEyeLogo } from "@/components/GodsEyeLogo";
 
 export default function RegisterPage() {
@@ -87,6 +87,14 @@ export default function RegisterPage() {
                 </p>
               </div>
 
+              <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-[11px] text-sky-100 leading-relaxed">
+                <KeyRound className="h-4 w-4 text-sky-300 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-white">Bring Your Own API Keys:</strong> After creating your account, you will need to add your own API keys (NVD, AbuseIPDB, VirusTotal, abuse.ch, etc.) in{" "}
+                  <strong className="text-sky-300">API Keys &amp; Settings</strong> to use this platform.
+                </span>
+              </div>
+
               {error && (
                 <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
                   {error}
@@ -114,8 +122,18 @@ export default function RegisterPage() {
                   <strong className="font-mono text-white">{sentTo}</strong>. Open the email and click{" "}
                   <strong>Create My Account</strong> to continue.
                 </p>
-                <p className="text-[11px] text-slate-300">
-                  Link expires in 30 minutes. Check your spam/promotions folder if you don&apos;t see it right away.
+                <p className="text-[11px] text-slate-300">Link expires in 30 minutes.</p>
+              </div>
+
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 space-y-1">
+                <div className="font-semibold text-amber-300">
+                  Check Your SPAM / Junk Folder
+                </div>
+                <p className="text-[11px] text-amber-100/90 leading-relaxed">
+                  If the email isn&apos;t in your main inbox within 1 minute, check your{" "}
+                  <strong className="text-white">SPAM / Junk</strong> or{" "}
+                  <strong className="text-white">Promotions</strong> folder and mark it{" "}
+                  <strong className="text-white">&ldquo;Not spam&rdquo;</strong> so the signup link is clickable.
                 </p>
               </div>
 

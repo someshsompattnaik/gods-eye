@@ -389,7 +389,8 @@ test("Encrypted signup verification tokens round-trip, reject tampering, and rej
     assert.equal(ok.email, "new.analyst@gmail.com");
   }
 
-  const tampered = verifySignupToken(`${tok.slice(0, -4)}zzzz`);
+  const flipChar = tok[24] === "A" ? "B" : "A";
+  const tampered = verifySignupToken(`${tok.slice(0, 24)}${flipChar}${tok.slice(25)}`);
   assert.equal(tampered.valid, false);
 
   const expired = verifySignupToken(createSignupToken("late@gmail.com", -1));

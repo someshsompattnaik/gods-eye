@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ShieldAlert, UserPlus } from "lucide-react";
+import { ArrowLeft, CheckCircle2, KeyRound, ShieldAlert, UserPlus } from "lucide-react";
 import { GodsEyeLogo } from "@/components/GodsEyeLogo";
 
 function CompleteRegistrationContent() {
@@ -216,6 +216,14 @@ function CompleteRegistrationContent() {
                   {error}
                 </div>
               )}
+
+              <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-[11px] text-sky-100 leading-relaxed">
+                <KeyRound className="h-4 w-4 text-sky-300 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-white">Important:</strong> Once signed in, head to{" "}
+                  <strong className="text-sky-300">API Keys &amp; Settings</strong> to add your own API keys (NVD, AbuseIPDB, VirusTotal, abuse.ch, etc.) in order to use the platform.
+                </span>
+              </div>
 
               <button
                 type="submit"

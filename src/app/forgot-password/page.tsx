@@ -83,6 +83,9 @@ export default function ForgotPasswordPage() {
             {message && (
               <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2.5 text-xs text-sky-200 space-y-2">
                 <div>{message}</div>
+                <div className="text-[11px] text-amber-200">
+                  Tip: Check your <strong>SPAM / Junk</strong> folder if you don&apos;t see it in your main inbox.
+                </div>
                 {devResetUrl && (
                   <div>
                     <Link

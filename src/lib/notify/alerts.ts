@@ -43,6 +43,7 @@ async function sendViaGmailSmtp(options: {
   pass: string;
   to: string[];
   subject: string;
+  text: string;
   html: string;
 }): Promise<{ sent: boolean; reason?: string }> {
   try {
@@ -56,9 +57,11 @@ async function sendViaGmailSmtp(options: {
       },
     });
     await transporter.sendMail({
-      from: `GOD'S Eye <${options.user}>`,
+      from: `Gods Eye <${options.user}>`,
+      replyTo: options.user,
       to: options.to.join(", "),
       subject: options.subject,
+      text: options.text,
       html: options.html,
     });
     return { sent: true };
@@ -70,10 +73,23 @@ async function sendViaGmailSmtp(options: {
   }
 }
 
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, "$2 ($1)")
+    .replace(/<\/(p|div|h1|h2|h3|tr|li)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export async function deliverEmail(options: {
   to: string[];
   subject: string;
   html: string;
+  text?: string;
   overrideResendKey?: string | null;
 }): Promise<{ sent: boolean; reason?: string; provider?: "gmail" | "resend" }> {
   const recipients = options.to.map((e) => e.trim()).filter(Boolean);
@@ -81,6 +97,7 @@ export async function deliverEmail(options: {
     return { sent: false, reason: "No recipient email address provided" };
   }
 
+  const plainText = options.text || htmlToPlainText(options.html);
   const gmail = resolveGmailSmtpConfig();
   const { apiKey, from } = resolveResendConfig(options.overrideResendKey);
   const isResendSandbox = from.toLowerCase().includes("resend.dev");
@@ -92,6 +109,7 @@ export async function deliverEmail(options: {
       pass: gmail.pass,
       to: recipients,
       subject: options.subject,
+      text: plainText,
       html: options.html,
     });
     if (gmailRes.sent) return { sent: true, provider: "gmail" };
@@ -105,6 +123,7 @@ export async function deliverEmail(options: {
         from,
         to: recipients,
         subject: options.subject,
+        text: plainText,
         html: options.html,
       });
       if (!error) return { sent: true, provider: "resend" };
@@ -116,6 +135,7 @@ export async function deliverEmail(options: {
           pass: gmail.pass,
           to: recipients,
           subject: options.subject,
+          text: plainText,
           html: options.html,
         });
         if (gmailRes.sent) return { sent: true, provider: "gmail" };
@@ -129,6 +149,7 @@ export async function deliverEmail(options: {
           pass: gmail.pass,
           to: recipients,
           subject: options.subject,
+          text: plainText,
           html: options.html,
         });
         if (gmailRes.sent) return { sent: true, provider: "gmail" };
@@ -146,6 +167,7 @@ export async function deliverEmail(options: {
       pass: gmail.pass,
       to: recipients,
       subject: options.subject,
+      text: plainText,
       html: options.html,
     });
     return gmailRes.sent ? { sent: true, provider: "gmail" } : gmailRes;
@@ -163,24 +185,40 @@ export async function sendSignupVerificationEmail(options: {
   signupUrl: string;
 }): Promise<{ sent: boolean; reason?: string }> {
   const html = `
-    <div style="font-family:system-ui,sans-serif;background:#090d16;color:#e5e7eb;padding:28px;border-radius:10px;">
-      <h2 style="margin:0 0 12px;color:#38bdf8;">GOD'S Eye — Verify Email &amp; Create Account</h2>
-      <p style="margin:0 0 16px;color:#cbd5e1;line-height:1.6;">
-        We received a request to create a GOD'S Eye account for <strong>${escapeHtml(options.to)}</strong>.
-        Click the button below to open your verified signup page and finish setting up your profile and password.
+    <div style="font-family:system-ui,-apple-system,sans-serif;background:#ffffff;color:#0f172a;padding:24px;border:1px solid #e2e8f0;border-radius:10px;max-width:560px;">
+      <h2 style="margin:0 0 12px;color:#0284c7;font-size:18px;">Complete your Gods Eye registration</h2>
+      <p style="margin:0 0 16px;color:#334155;line-height:1.6;font-size:14px;">
+        You requested a new operator account for <strong>${escapeHtml(options.to)}</strong>.
+        Use the link below to open your registration page and set your name and password:
       </p>
-      <a href="${escapeHtml(options.signupUrl)}" style="display:inline-block;background:#38bdf8;color:#020617;font-weight:700;padding:12px 20px;border-radius:8px;text-decoration:none;">
-        Create My Account →
-      </a>
-      <p style="margin:18px 0 0;font-size:12px;color:#94a3b8;line-height:1.5;">
-        This link expires in 30 minutes and can only be used once. If you didn&apos;t request this, you can safely ignore this email.
+      <p style="margin:0 0 16px;">
+        <a href="${escapeHtml(options.signupUrl)}" style="display:inline-block;background:#0284c7;color:#ffffff;font-weight:600;padding:11px 18px;border-radius:8px;text-decoration:none;font-size:14px;">
+          Create My Account
+        </a>
+      </p>
+      <p style="margin:0 0 12px;font-size:12px;color:#475569;word-break:break-all;">
+        Direct link: <a href="${escapeHtml(options.signupUrl)}" style="color:#0284c7;">${escapeHtml(options.signupUrl)}</a>
+      </p>
+      <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
+        This link expires in 30 minutes and can only be used once. If you didn&apos;t request this, you can safely ignore this message.
       </p>
     </div>
   `;
 
+  const text = [
+    "Complete your Gods Eye registration",
+    "",
+    `You requested a new operator account for ${options.to}.`,
+    "Open this link to finish setting up your profile and password (expires in 30 minutes):",
+    options.signupUrl,
+    "",
+    "If you didn't request this, you can safely ignore this email.",
+  ].join("\n");
+
   return deliverEmail({
     to: [options.to],
-    subject: "GOD'S Eye — Your Account Creation Link",
+    subject: "Complete your Gods Eye account setup",
+    text,
     html,
   });
 }
