@@ -57,8 +57,15 @@ export function IocDetailDrawer({
   const sha256 = item.metadata?.sha256 || (item.iocType === "sha256" ? item.value : null);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs">
-      <div className="w-full max-w-xl bg-[#070d1c] border-l border-slate-800 h-full overflow-y-auto p-6 space-y-5">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/75 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-xl bg-[#070d1c] border-t sm:border-t-0 sm:border-l border-slate-800 rounded-t-2xl sm:rounded-none max-h-[90dvh] sm:max-h-full sm:h-full overflow-y-auto p-4 sm:p-6 pb-8 space-y-4 sm:space-y-5"
+      >
+        <div className="sm:hidden mx-auto h-1.5 w-12 rounded-full bg-slate-700" />
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">

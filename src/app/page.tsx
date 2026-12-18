@@ -44,25 +44,25 @@ export default function LandingPage() {
       <div className="pointer-events-none fixed inset-0 bg-gradient-to-b from-[#04070f]/45 via-transparent to-[#04070f]/95" />
 
       {/* Header */}
-      <header className="relative z-10 mx-auto w-full max-w-6xl flex flex-wrap items-center justify-between gap-3 px-6 py-6">
-        <Link href="/" className="flex items-center gap-2.5">
-          <GodsEyeLogo className="h-7 w-7" />
-          <span className="text-base font-semibold tracking-wide text-white">
+      <header className="relative z-10 mx-auto w-full max-w-6xl flex flex-wrap items-center justify-between gap-2.5 px-4 py-4 sm:px-6 sm:py-6">
+        <Link href="/" className="flex items-center gap-2">
+          <GodsEyeLogo className="h-6 w-6 sm:h-7 sm:w-7" />
+          <span className="text-sm sm:text-base font-semibold tracking-wide text-white">
             GOD&apos;S Eye
           </span>
         </Link>
 
-        <div className="flex items-center gap-2.5">
-          <TryDemoButton label="Try Demo" className="px-3.5 py-2 text-xs sm:text-sm" />
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <TryDemoButton label="Try Demo" className="px-2.5 py-1.5 text-[11px] sm:px-3.5 sm:py-2 sm:text-sm" />
           <Link
             href="/login"
-            className="rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-200 hover:text-white transition-colors"
+            className="rounded-lg px-2.5 py-1.5 text-[11px] sm:px-3.5 sm:py-2 sm:text-sm font-medium text-slate-200 hover:text-white transition-colors"
           >
             Log In
           </Link>
           <Link
             href="/register"
-            className="rounded-lg bg-sky-500 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
+            className="rounded-lg bg-sky-500 px-2.5 py-1.5 text-[11px] sm:px-3.5 sm:py-2 sm:text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
           >
             Create Account
           </Link>
@@ -70,7 +70,7 @@ export default function LandingPage() {
       </header>
 
       {/* Clean Centered Hero */}
-      <section className="relative z-10 flex flex-col items-center justify-center px-6 py-28 sm:py-36 text-center">
+      <section className="relative z-10 flex flex-col items-center justify-center px-4 sm:px-6 py-16 sm:py-32 text-center">
         <div className="max-w-xl space-y-6">
           <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white">
             GOD&apos;S Eye

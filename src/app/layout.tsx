@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AuthSessionProvider } from "@/components/AuthSessionProvider";
 import "./globals.css";
@@ -13,13 +13,26 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#050912",
+};
+
 export const metadata: Metadata = {
   title: "GOD'S Eye — Threat Intelligence & CVE Monitor",
   description:
     "Monitor daily critical CVEs, CISA KEV advisories, and IP reputation with your own API keys.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "GOD'S Eye",
+  },
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     shortcut: "/icon.svg",
+    apple: "/icon.svg",
   },
 };
 

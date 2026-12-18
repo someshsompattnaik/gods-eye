@@ -374,7 +374,7 @@ export default function ConsoleDashboardPage() {
       title="Threat Intelligence Console"
       subtitle="Live risk telemetry, KEV prioritization, IOC analytics & system health"
       actions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
           {/* Date Range Switcher */}
           <div className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5">
             {RANGES.map((r) => (
@@ -382,7 +382,7 @@ export default function ConsoleDashboardPage() {
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                className={`rounded-md px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs font-medium transition ${
                   range === r
                     ? "bg-sky-600 text-white"
                     : "text-slate-300 hover:text-white"
@@ -395,38 +395,39 @@ export default function ConsoleDashboardPage() {
 
           <Link
             href="/console/summary"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-100 hover:border-sky-500/60 hover:text-sky-300"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs font-medium text-slate-100 hover:border-sky-500/60 hover:text-sky-300"
           >
             <FileBarChart2 className="h-3.5 w-3.5 text-sky-400" />
-            Weekly Summary
+            <span className="sm:hidden">Summary</span>
+            <span className="hidden sm:inline">Weekly Summary</span>
           </Link>
 
           <button
             type="button"
             disabled={syncing || data?.isGuest}
             onClick={() => triggerSync("/api/cron/sync-cves", "CVE + KEV + EPSS Sync")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-100 hover:border-sky-500/50 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs font-medium text-slate-100 hover:border-sky-500/50 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-            Sync CVEs
+            <span>Sync CVEs</span>
           </button>
 
           <button
             type="button"
             disabled={syncing || data?.isGuest}
             onClick={() => triggerSync("/api/cron/sync-feeds", "Threat Feed Sync")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
           >
             <Radar className="h-3.5 w-3.5" />
-            Sync Feeds
+            <span>Sync Feeds</span>
           </button>
         </div>
       }
     >
       {/* Compact Today Strip */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/20 bg-slate-900/75 px-4 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
+      <div className="mb-4 rounded-xl border border-sky-500/20 bg-slate-900/75 px-3.5 py-2.5 text-xs space-y-2 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
+          <span className="col-span-2 sm:col-span-1 inline-flex items-center gap-1.5 font-semibold text-sky-300">
             <Calendar className="h-3.5 w-3.5" />
             Today ({analytics?.todayStrip.date ?? "UTC"})
           </span>
@@ -455,8 +456,8 @@ export default function ConsoleDashboardPage() {
             </strong>
           </span>
         </div>
-        <span className="text-[11px] text-slate-300">
-          Window: <strong className="text-sky-300 uppercase">{range}</strong> · Click chart slices or bars to drill down
+        <span className="block text-[11px] text-slate-300">
+          Window: <strong className="text-sky-300 uppercase">{range}</strong> · Tap charts to drill down
         </span>
       </div>
 
@@ -474,7 +475,7 @@ export default function ConsoleDashboardPage() {
       )}
 
       {/* Top Row KPI Stat Cards with Sparklines + New KEV 7d + KEV Due 14d */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 mb-6">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6 mb-5 sm:mb-6">
         <Link
           href="/cves"
           className="rounded-xl border border-slate-800 bg-slate-900/65 p-4 hover:border-slate-700 transition"
@@ -574,7 +575,7 @@ export default function ConsoleDashboardPage() {
       </div>
 
       {/* Category Tabs */}
-      <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+      <div className="mb-5 flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-800 pb-3">
         {(
           [
             { id: "vulnerabilities", label: "Vulnerabilities", icon: AlertTriangle },
@@ -590,7 +591,7 @@ export default function ConsoleDashboardPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              className={`shrink-0 inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                 active
                   ? "bg-sky-500/15 border border-sky-500/50 text-sky-200"
                   : "border border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-white"
@@ -805,7 +806,52 @@ export default function ConsoleDashboardPage() {
                 View all CVEs →
               </Link>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-slate-800/80">
+              {filteredTopCves.length === 0 ? (
+                <div className="px-4 py-8 text-center text-xs text-slate-300">
+                  {cveSeverityFilter !== "ALL"
+                    ? `No ${cveSeverityFilter} CVEs in current priority slice.`
+                    : "No CVEs ingested yet. Tap Sync CVEs above."}
+                </div>
+              ) : (
+                filteredTopCves.map((c) => (
+                  <Link
+                    key={c.cveId}
+                    href={`/cves?q=${c.cveId}`}
+                    className="block p-4 space-y-2 hover:bg-slate-800/35 active:bg-slate-800/50"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono text-sm font-semibold text-sky-400">
+                          {c.cveId}
+                        </span>
+                        {c.isKev && <KevBadge />}
+                      </div>
+                      <PriorityPill score={c.priorityScore} />
+                    </div>
+                    <p className="text-xs leading-snug text-slate-200 line-clamp-2">
+                      {getShortCveTitle(c.description)}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                      <div className="flex items-center gap-2">
+                        <SeverityBadge severity={c.severity} />
+                        <span className="text-slate-300 truncate max-w-[160px]">
+                          {formatCveComponent(c)}
+                        </span>
+                      </div>
+                      <span className="font-mono text-slate-200">
+                        CVSS {c.cvssV4Score ?? c.cvssV3Score ?? "—"} · EPSS{" "}
+                        {c.epssScore !== null ? `${(c.epssScore * 100).toFixed(1)}%` : "—"}
+                      </span>
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-slate-300">
                   <tr>
@@ -1098,7 +1144,40 @@ export default function ConsoleDashboardPage() {
                 Open IP Triage →
               </Link>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile IP Triage Cards */}
+            <div className="md:hidden divide-y divide-slate-800/80">
+              {!data?.recentIps?.length ? (
+                <div className="px-4 py-8 text-center text-xs text-slate-300">
+                  {data?.isGuest
+                    ? "Sign in with an operator account to inspect saved IP triage history."
+                    : "No IPs triaged yet. Go to IP Triage to inspect an address."}
+                </div>
+              ) : (
+                data.recentIps.map((item) => (
+                  <Link
+                    key={item.ip}
+                    href={`/triage?ip=${encodeURIComponent(item.ip)}`}
+                    className="flex items-center justify-between gap-3 p-4 hover:bg-slate-800/40"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-mono text-sm font-semibold text-sky-400 truncate">
+                        {item.ip}
+                      </div>
+                      <div className="text-[11px] text-slate-300">
+                        Checked {formatRelativeDate(item.updatedAt)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-xs text-slate-100">{item.riskScore}/100</span>
+                      <VerdictBadge verdict={item.verdict} />
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-slate-300">
                   <tr>

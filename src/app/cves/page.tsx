@@ -180,8 +180,8 @@ function CvesContent() {
       subtitle="NVD 2.0 + CISA Known Exploited Vulnerabilities + FIRST EPSS Composite Prioritization"
     >
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-800 bg-[#0b1120] p-4">
-        <div className="relative flex-1 min-w-[220px]">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 rounded-xl border border-slate-800 bg-[#0b1120] p-3.5 sm:p-4">
+        <div className="relative col-span-2 sm:flex-1 sm:min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
           <input
             type="text"
@@ -196,14 +196,14 @@ function CvesContent() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Filter className="h-4 w-4 text-slate-300" />
+          <Filter className="hidden sm:block h-4 w-4 text-slate-300 shrink-0" />
           <select
             value={severity}
             onChange={(e) => {
               setPage(1);
               setSeverity(e.target.value);
             }}
-            className="rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
+            className="w-full sm:w-auto rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
           >
             <option value="ALL">All Severities</option>
             <option value="CRITICAL">CRITICAL</option>
@@ -219,7 +219,7 @@ function CvesContent() {
             setPage(1);
             setMinEpss(e.target.value);
           }}
-          className="rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
+          className="w-full sm:w-auto rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
         >
           <option value="0">Any EPSS</option>
           <option value="0.1">EPSS &ge; 10%</option>
@@ -230,14 +230,14 @@ function CvesContent() {
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value)}
-          className="rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
+          className="w-full sm:w-auto rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200"
         >
-          <option value="priority">Sort: Composite Priority</option>
-          <option value="published">Sort: Newest Published</option>
-          <option value="cvss">Sort: Highest CVSS</option>
+          <option value="priority">Sort: Priority</option>
+          <option value="published">Sort: Newest</option>
+          <option value="cvss">Sort: CVSS</option>
         </select>
 
-        <label className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200 cursor-pointer">
+        <label className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-slate-200 cursor-pointer">
           <input
             type="checkbox"
             checked={kevOnly}
@@ -279,7 +279,54 @@ function CvesContent() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-slate-800/80">
+          {loading ? (
+            <div className="px-4 py-10 text-center text-xs text-slate-300">Loading CVEs...</div>
+          ) : items.length === 0 ? (
+            <div className="px-4 py-10 text-center text-xs text-slate-300">
+              No matching CVEs found.
+            </div>
+          ) : (
+            items.map((row) => {
+              const cvss = row.cvssV4Score ?? row.cvssV3Score;
+              return (
+                <button
+                  key={row.cveId}
+                  type="button"
+                  onClick={() => openDrawer(row)}
+                  className="w-full text-left p-4 space-y-2 hover:bg-slate-800/45 active:bg-slate-800/60 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-sm font-semibold text-sky-300">
+                        {row.cveId}
+                      </span>
+                      {row.isKev && <KevBadge ransomware={row.kevRansomware} />}
+                    </div>
+                    <PriorityPill score={row.priorityScore} />
+                  </div>
+                  <p className="text-xs text-slate-200 line-clamp-2">
+                    {row.products.length > 0
+                      ? `${row.products.slice(0, 3).join(", ")} — ${row.description.slice(0, 90)}`
+                      : row.description.slice(0, 120)}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-0.5">
+                    <div className="flex items-center gap-2">
+                      <SeverityBadge severity={row.severity} />
+                      <span className="text-slate-300">{row.publishedAt.slice(0, 10)}</span>
+                    </div>
+                    <span className="font-mono text-slate-200">
+                      CVSS {cvss !== null ? cvss.toFixed(1) : "—"} · EPSS{" "}
+                      {row.epssScore !== null ? `${(row.epssScore * 100).toFixed(1)}%` : "—"}
+                    </span>
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-900/70 text-slate-300 uppercase tracking-wider text-[11px]">
               <tr>
@@ -358,11 +405,21 @@ function CvesContent() {
         </div>
       </div>
 
-      {/* Slide-over CVE Advisory Drawer */}
+      {/* Slide-over CVE Advisory Drawer / Mobile Bottom Sheet */}
       {selected && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs">
-          <div className="w-full max-w-3xl bg-[#0a101d] border-l border-slate-800 h-full overflow-y-auto p-6 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/75 backdrop-blur-xs"
+          onClick={() => {
+            setSelected(null);
+            setAdvisory(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-3xl bg-[#0a101d] border-t sm:border-t-0 sm:border-l border-slate-800 rounded-t-2xl sm:rounded-none max-h-[92dvh] sm:max-h-full sm:h-full overflow-y-auto p-4 sm:p-6 pb-8 space-y-4 sm:space-y-5"
+          >
+            <div className="sm:hidden mx-auto h-1.5 w-12 rounded-full bg-slate-700" />
+            <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 border-b border-slate-800 pb-4">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-xl font-bold font-mono text-white">{selected.cveId}</h2>

@@ -286,8 +286,8 @@ function IocSectionInner({ section }: { section: IocSectionKind }) {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-800 bg-[#080e1c] p-4">
-        <div className="relative flex-1 min-w-[200px]">
+      <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 rounded-xl border border-slate-800 bg-[#080e1c] p-3.5 sm:p-4">
+        <div className="relative flex-1 sm:min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
           <input
             value={q}
@@ -305,7 +305,7 @@ function IocSectionInner({ section }: { section: IocSectionKind }) {
             setPage(1);
             setSource(e.target.value);
           }}
-          className="rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-xs text-slate-200"
+          className="w-full sm:w-auto rounded-lg border border-slate-700 bg-[#04070f] px-3 py-2 text-xs text-slate-200"
         >
           <option value="all">All Sources</option>
           <option value="threatfox">ThreatFox</option>
@@ -345,7 +345,82 @@ function IocSectionInner({ section }: { section: IocSectionKind }) {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-slate-800/80">
+          {loading ? (
+            <div className="px-4 py-10 text-center text-xs text-slate-300">
+              Loading {meta.title.toLowerCase()}...
+            </div>
+          ) : items.length === 0 ? (
+            <div className="px-4 py-10 text-center text-xs text-slate-300">
+              No {meta.title.toLowerCase()} stored yet. Tap Sync Feeds above.
+            </div>
+          ) : section === "hashes" ? (
+            items.map((r) => {
+              const md5 = r.metadata?.md5 || (r.iocType === "md5" ? r.value : null);
+              const sha256 = r.metadata?.sha256 || (r.iocType === "sha256" ? r.value : null);
+              const primaryHash = sha256 || md5 || r.value;
+              const { malwareLabel, fileType } = resolveHashPresentation({
+                malwareFamily: r.malwareFamily,
+                threatType: r.threatType,
+                metadata: r.metadata,
+              });
+              return (
+                <div
+                  key={r.id}
+                  onClick={() => setSelectedRow(r)}
+                  className="p-4 space-y-2 hover:bg-slate-800/40 active:bg-slate-800/60 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-white truncate">
+                      {malwareLabel}
+                    </span>
+                    <span className="rounded border border-slate-700 bg-[#04070f] px-1.5 py-0.5 font-mono text-[10px] uppercase text-amber-300 shrink-0">
+                      {fileType}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-sky-300 truncate">
+                      {primaryHash}
+                    </span>
+                    <CopyButton value={primaryHash} title="Copy hash" />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-300">
+                    <span className="truncate max-w-[190px]">{r.metadata?.fileName || r.source}</span>
+                    <span>{formatRelativeDate(r.firstSeen)}</span>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            items.map((r) => {
+              const displayVal = defang ? defangIndicator(r.value) : r.value;
+              return (
+                <div
+                  key={r.id}
+                  onClick={() => setSelectedRow(r)}
+                  className="p-4 space-y-2 hover:bg-slate-800/40 active:bg-slate-800/60 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono text-slate-300">
+                      {section === "domain" ? "Domain" : "Hostname"} · {r.source}
+                    </span>
+                    <span className="text-slate-300">{formatRelativeDate(r.firstSeen)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs text-sky-300 break-all">{displayVal}</span>
+                    <CopyButton value={displayVal} title="Copy indicator" />
+                  </div>
+                  <p className="text-xs text-slate-200 truncate">
+                    {r.metadata?.description || r.malwareFamily || r.threatType}
+                  </p>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           {section === "hashes" ? (
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-900/70 text-slate-300 uppercase text-[11px]">
