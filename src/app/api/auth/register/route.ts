@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createUserAccount } from "@/lib/storage/user-store";
+import { isReservedPrivilegeJobTitle } from "@/lib/constants/job-roles";
 import { sendNewUserAdminNotification, sendWelcomeEmail } from "@/lib/notify/alerts";
 import { verifySignupToken } from "@/lib/security/crypto";
 
@@ -27,6 +28,13 @@ export async function POST(request: Request) {
     if (!tokenCheck.valid) {
       return NextResponse.json(
         { error: tokenCheck.reason },
+        { status: 400 }
+      );
+    }
+
+    if (parsed.data.jobTitle && isReservedPrivilegeJobTitle(parsed.data.jobTitle)) {
+      return NextResponse.json(
+        { error: "Restricted privilege terms like Admin cannot be used as a job role." },
         { status: 400 }
       );
     }

@@ -125,6 +125,8 @@ export default function AdminPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [usersList, setUsersList] = useState<AdminUserRow[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [canManageAdminRoles, setCanManageAdminRoles] = useState(false);
+  const [primaryAdminEmail, setPrimaryAdminEmail] = useState("someshsompattnaik@gmail.com");
   const [userSearch, setUserSearch] = useState("");
 
   const [auditItems, setAuditItems] = useState<AuditRow[]>([]);
@@ -159,6 +161,10 @@ export default function AdminPage() {
         const usrJson = await usrRes.json();
         setUsersList(usrJson.users ?? []);
         setCurrentUserId(usrJson.currentUserId ?? null);
+        setCanManageAdminRoles(Boolean(usrJson.canManageAdminRoles));
+        if (usrJson.primaryAdminEmail) {
+          setPrimaryAdminEmail(usrJson.primaryAdminEmail);
+        }
       }
     } finally {
       setLoading(false);
@@ -533,8 +539,23 @@ export default function AdminPage() {
       {tab === "users" && (
         <GlassCard className="overflow-hidden" brackets={false}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-400/20 px-4 py-3.5">
-            <div className="font-display text-xs uppercase tracking-wider text-white">
-              Registered Operators ({filteredUsers.length})
+            <div>
+              <div className="font-display text-xs uppercase tracking-wider text-white">
+                Registered Operators ({filteredUsers.length})
+              </div>
+              <p className="mt-0.5 text-[11px] font-mono text-slate-400">
+                {canManageAdminRoles ? (
+                  <>
+                    Root Admin Authority:{" "}
+                    <span className="text-cyan-300">{primaryAdminEmail}</span> — you can assign or revoke admin roles.
+                  </>
+                ) : (
+                  <>
+                    Role assignment locked — only{" "}
+                    <span className="text-cyan-300">{primaryAdminEmail}</span> can grant or revoke admin privileges.
+                  </>
+                )}
+              </p>
             </div>
             <div className="relative w-full sm:w-72">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-cyan-300" />
@@ -563,11 +584,22 @@ export default function AdminPage() {
               <div className="md:hidden divide-y divide-sky-400/15">
                 {filteredUsers.map((u) => {
                   const isSelf = u.id === currentUserId;
+                  const isPrimaryAdmin =
+                    u.email.toLowerCase() === primaryAdminEmail.toLowerCase();
+                  const deleteBlocked =
+                    isSelf || isPrimaryAdmin || (!canManageAdminRoles && u.role === "admin");
                   return (
                     <div key={u.id} className="p-4 space-y-2.5 text-xs">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-white truncate">{u.name}</div>
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-white">
+                            <span className="truncate">{u.name}</span>
+                            {isPrimaryAdmin && (
+                              <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] text-amber-300">
+                                ROOT ADMIN
+                              </span>
+                            )}
+                          </div>
                           <div className="font-mono text-cyan-300 truncate">{u.email}</div>
                           {u.jobTitle && (
                             <div className="text-[11px] font-mono text-slate-200">{u.jobTitle}</div>
@@ -610,16 +642,18 @@ export default function AdminPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <NeonButton
-                          type="button"
-                          variant="ghost"
-                          disabled={isSelf || busyAction === `role:${u.id}`}
-                          onClick={() => toggleRole(u)}
-                          className="!px-2.5 !py-1 !text-[11px]"
-                        >
-                          <UserCheck className="h-3 w-3" />
-                          {u.role === "admin" ? "Demote" : "Make Admin"}
-                        </NeonButton>
+                        {canManageAdminRoles && !isPrimaryAdmin && (
+                          <NeonButton
+                            type="button"
+                            variant="ghost"
+                            disabled={isSelf || busyAction === `role:${u.id}`}
+                            onClick={() => toggleRole(u)}
+                            className="!px-2.5 !py-1 !text-[11px]"
+                          >
+                            <UserCheck className="h-3 w-3" />
+                            {u.role === "admin" ? "Demote" : "Make Admin"}
+                          </NeonButton>
+                        )}
                         <NeonButton
                           type="button"
                           variant="ghost"
@@ -632,7 +666,7 @@ export default function AdminPage() {
                         </NeonButton>
                         <button
                           type="button"
-                          disabled={isSelf || busyAction === `delete:${u.id}`}
+                          disabled={deleteBlocked || busyAction === `delete:${u.id}`}
                           onClick={() => deleteUser(u)}
                           className="inline-flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-300 disabled:opacity-40"
                         >
@@ -659,13 +693,22 @@ export default function AdminPage() {
                 >
                   {filteredUsers.map((u) => {
                     const isSelf = u.id === currentUserId;
+                    const isPrimaryAdmin =
+                      u.email.toLowerCase() === primaryAdminEmail.toLowerCase();
+                    const deleteBlocked =
+                      isSelf || isPrimaryAdmin || (!canManageAdminRoles && u.role === "admin");
                     return (
                       <tr key={u.id}>
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-white">
-                            {u.name}
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-white">
+                            <span>{u.name}</span>
+                            {isPrimaryAdmin && (
+                              <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                                ROOT ADMIN
+                              </span>
+                            )}
                             {isSelf && (
-                              <span className="ml-2 rounded bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                              <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
                                 YOU
                               </span>
                             )}
@@ -713,17 +756,19 @@ export default function AdminPage() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5">
-                            <NeonButton
-                              type="button"
-                              variant="ghost"
-                              disabled={isSelf || busyAction === `role:${u.id}`}
-                              onClick={() => toggleRole(u)}
-                              title={isSelf ? "Cannot change your own role" : "Toggle admin role"}
-                              className="!px-2.5 !py-1 !text-[11px]"
-                            >
-                              <UserCheck className="h-3 w-3" />
-                              {u.role === "admin" ? "Set Analyst" : "Promote"}
-                            </NeonButton>
+                            {canManageAdminRoles && !isPrimaryAdmin && (
+                              <NeonButton
+                                type="button"
+                                variant="ghost"
+                                disabled={isSelf || busyAction === `role:${u.id}`}
+                                onClick={() => toggleRole(u)}
+                                title={isSelf ? "Cannot change your own role" : "Toggle admin role"}
+                                className="!px-2.5 !py-1 !text-[11px]"
+                              >
+                                <UserCheck className="h-3 w-3" />
+                                {u.role === "admin" ? "Set Analyst" : "Promote"}
+                              </NeonButton>
+                            )}
                             <NeonButton
                               type="button"
                               variant="ghost"
@@ -736,9 +781,17 @@ export default function AdminPage() {
                             </NeonButton>
                             <button
                               type="button"
-                              disabled={isSelf || busyAction === `delete:${u.id}`}
+                              disabled={deleteBlocked || busyAction === `delete:${u.id}`}
                               onClick={() => deleteUser(u)}
-                              title={isSelf ? "Cannot delete your own active account" : "Delete user"}
+                              title={
+                                isPrimaryAdmin
+                                  ? "Root admin account cannot be deleted"
+                                  : isSelf
+                                  ? "Cannot delete your own active account"
+                                  : !canManageAdminRoles && u.role === "admin"
+                                  ? `Only ${primaryAdminEmail} can delete admin accounts`
+                                  : "Delete user"
+                              }
                               className="rounded border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 disabled:opacity-40"
                             >
                               <Trash2 className="h-3.5 w-3.5" />

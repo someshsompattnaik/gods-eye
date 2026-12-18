@@ -87,25 +87,25 @@ export const GLOBAL_JOB_ROLES: JobRoleGroup[] = [
   {
     category: "IT, Infrastructure & Networking",
     roles: [
-      "IT Administrator",
+      "IT Operations Engineer",
       "IT Support Specialist",
       "IT Help Desk Technician",
-      "Systems Administrator",
-      "Senior Systems Administrator",
-      "Linux Systems Administrator",
-      "Windows Server Administrator",
-      "Network Administrator",
+      "Systems Engineer",
+      "Senior Systems Engineer",
+      "Linux Systems Engineer",
+      "Windows Server Engineer",
+      "Network Operations Specialist",
       "Network Engineer",
       "Senior Network Engineer",
-      "Cloud Administrator",
-      "Database Administrator (DBA)",
+      "Cloud Operations Engineer",
+      "Database Engineer (DBA)",
       "IT Operations Analyst",
       "IT Manager",
       "IT Director",
       "IT Service Desk Lead",
       "IT Asset Manager",
       "Virtualization Engineer (VMware/Hyper-V)",
-      "Storage & Backup Administrator",
+      "Storage & Backup Engineer",
       "Enterprise Systems Architect",
       "Site Reliability Engineer (SRE)",
       "DevOps Engineer",
@@ -210,3 +210,20 @@ export const GLOBAL_JOB_ROLES: JobRoleGroup[] = [
 ];
 
 export const ALL_JOB_ROLE_NAMES: string[] = GLOBAL_JOB_ROLES.flatMap((g) => g.roles);
+
+const RESERVED_PRIVILEGE_TITLES = [
+  "admin",
+  "administrator",
+  "superadmin",
+  "super admin",
+  "sysadmin",
+  "system admin",
+  "root",
+  "superuser",
+];
+
+export function isReservedPrivilegeJobTitle(raw: string | null | undefined): boolean {
+  const val = (raw ?? "").trim().toLowerCase();
+  if (!val) return false;
+  return RESERVED_PRIVILEGE_TITLES.some((term) => val === term || /\b(admin|administrator|superadmin|sysadmin|superuser)\b/i.test(val));
+}

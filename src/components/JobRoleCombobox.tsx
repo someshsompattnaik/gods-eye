@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Briefcase, Check, ChevronDown, Plus, Search, X } from "lucide-react";
-import { GLOBAL_JOB_ROLES } from "@/lib/constants/job-roles";
+import { GLOBAL_JOB_ROLES, isReservedPrivilegeJobTitle } from "@/lib/constants/job-roles";
 import { cn } from "@/lib/utils";
 
 export function JobRoleCombobox({
@@ -149,7 +149,7 @@ export function JobRoleCombobox({
           </div>
 
           <div className="max-h-60 overflow-y-auto p-1.5 space-y-2">
-            {trimmedQuery && !hasExactMatch && (
+            {trimmedQuery && !hasExactMatch && !isReservedPrivilegeJobTitle(trimmedQuery) && (
               <button
                 type="button"
                 onClick={() => selectRole(trimmedQuery)}
@@ -160,6 +160,12 @@ export function JobRoleCombobox({
                   Use custom role: <strong className="text-white">&ldquo;{trimmedQuery}&rdquo;</strong>
                 </span>
               </button>
+            )}
+
+            {trimmedQuery && isReservedPrivilegeJobTitle(trimmedQuery) && (
+              <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11px] font-mono text-rose-300">
+                &ldquo;Admin&rdquo; is a restricted system privilege, not a job role. Please choose your professional title.
+              </div>
             )}
 
             {filteredGroups.length === 0 ? (

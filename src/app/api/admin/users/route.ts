@@ -12,7 +12,11 @@ import {
 } from "@/db";
 import { sendPasswordResetEmail } from "@/lib/notify/alerts";
 import { requireAdminSession } from "@/lib/security/auth-helpers";
-import { createPasswordResetToken } from "@/lib/storage/user-store";
+import {
+  createPasswordResetToken,
+  isPrimaryAdminEmail,
+  PRIMARY_ADMIN_EMAIL,
+} from "@/lib/storage/user-store";
 
 const PatchUserSchema = z.object({
   userId: z.string().uuid(),
@@ -90,6 +94,8 @@ export async function GET() {
     ok: true,
     dbConfigured: true,
     currentUserId: session.userId,
+    canManageAdminRoles: isPrimaryAdminEmail(session.email),
+    primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
     users: userRows.map((u) => ({
       id: u.id,
       name: u.name,
@@ -113,6 +119,13 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "DATABASE_URL is not configured" }, { status: 503 });
   }
 
+  if (!isPrimaryAdminEmail(session.email)) {
+    return NextResponse.json(
+      { error: `Only ${PRIMARY_ADMIN_EMAIL} can assign or revoke admin roles.` },
+      { status: 403 }
+    );
+  }
+
   try {
     const body = await request.json();
     const parsed = PatchUserSchema.safeParse(body);
@@ -128,6 +141,23 @@ export async function PATCH(request: Request) {
     }
 
     const db = getDb();
+    const [target] = await db
+      .select({ id: users.id, email: users.email, role: users.role })
+      .from(users)
+      .where(eq(users.id, parsed.data.userId))
+      .limit(1);
+
+    if (!target) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    if (isPrimaryAdminEmail(target.email) && parsed.data.role !== "admin") {
+      return NextResponse.json(
+        { error: `Root admin privileges for ${PRIMARY_ADMIN_EMAIL} cannot be revoked.` },
+        { status: 400 }
+      );
+    }
+
     const [updated] = await db
       .update(users)
       .set({ role: parsed.data.role })
@@ -184,6 +214,30 @@ export async function DELETE(request: Request) {
   }
 
   const db = getDb();
+  const [target] = await db
+    .select({ id: users.id, email: users.email, role: users.role })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!target) {
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
+
+  if (isPrimaryAdminEmail(target.email)) {
+    return NextResponse.json(
+      { error: `Root admin account (${PRIMARY_ADMIN_EMAIL}) cannot be deleted.` },
+      { status: 403 }
+    );
+  }
+
+  if (target.role === "admin" && !isPrimaryAdminEmail(session.email)) {
+    return NextResponse.json(
+      { error: `Only ${PRIMARY_ADMIN_EMAIL} can delete admin accounts.` },
+      { status: 403 }
+    );
+  }
+
   const [deleted] = await db
     .delete(users)
     .where(eq(users.id, userId))

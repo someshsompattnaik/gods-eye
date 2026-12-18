@@ -145,23 +145,15 @@ export async function userExistsByEmail(rawEmail: string): Promise<boolean> {
   return false;
 }
 
-export function isConfiguredAdminEmail(rawEmail: string | null | undefined): boolean {
+export const PRIMARY_ADMIN_EMAIL = "someshsompattnaik@gmail.com";
+
+export function isPrimaryAdminEmail(rawEmail: string | null | undefined): boolean {
   const email = rawEmail?.trim().toLowerCase();
-  if (!email) return false;
-  const configured = new Set<string>();
-  const addList = (val: string | undefined) => {
-    if (!val) return;
-    for (const part of val.split(",")) {
-      const cleaned = part.trim().replace(/^["']+|["']+$/g, "").toLowerCase();
-      if (cleaned && cleaned.includes("@") && !cleaned.endsWith("yourdomain.com")) {
-        configured.add(cleaned);
-      }
-    }
-  };
-  addList(process.env.ADMIN_EMAILS);
-  addList(process.env.ADMIN_ALERT_EMAIL);
-  addList(process.env.GMAIL_USER);
-  return configured.has(email);
+  return email === PRIMARY_ADMIN_EMAIL;
+}
+
+export function isConfiguredAdminEmail(rawEmail: string | null | undefined): boolean {
+  return isPrimaryAdminEmail(rawEmail);
 }
 
 export async function createUserAccount(input: {

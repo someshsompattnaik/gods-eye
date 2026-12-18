@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiSession, requireNonGuestSession } from "@/lib/security/auth-helpers";
 import { validateRegistrableEmail } from "@/lib/security/email-guard";
+import { isReservedPrivilegeJobTitle } from "@/lib/constants/job-roles";
 import {
   changeUserPassword,
   getUserProfile,
@@ -76,6 +77,13 @@ export async function PATCH(request: Request) {
     }
 
     if (parsed.data.action === "update_profile") {
+      if (parsed.data.jobTitle && isReservedPrivilegeJobTitle(parsed.data.jobTitle)) {
+        return NextResponse.json(
+          { error: "Restricted privilege terms like Admin cannot be used as a job role." },
+          { status: 400 }
+        );
+      }
+
       const emailCheck = await validateRegistrableEmail(parsed.data.email);
       if (!emailCheck.valid) {
         return NextResponse.json(

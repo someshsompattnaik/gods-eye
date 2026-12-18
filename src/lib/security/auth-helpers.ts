@@ -79,7 +79,11 @@ export async function requireAdminSession() {
     };
   }
 
-  return { ...session, role: "admin" as const };
+  return {
+    ...session,
+    email: profile?.email || session.email,
+    role: "admin" as const,
+  };
 }
 
 export function verifyCronBearer(request: Request): boolean {
